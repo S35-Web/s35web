@@ -31,9 +31,9 @@
         holder: 'PRODUCTOS S35 S.A. DE C.V.',
         city: 'culiacan',
         opening: 1838.47,
-        closing: 180688.49,
+        closing: 98842.95,
         /** Corte del extracto Banregio. Después solo entran ventas y compras a proveedores. */
-        statementAsOf: '2026-11-20T23:00:00.000Z'
+        statementAsOf: '2026-12-04T23:00:00.000Z'
     };
     const SALE_EDITS_KEY = 's35_sale_edits_v1';
     const CLIENTS_KEY = 's35_pos_clients';
