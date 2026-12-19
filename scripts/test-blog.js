@@ -8,6 +8,8 @@ const {
   normalizeIncoming,
   normalizeStatus,
   unwrapPayload,
+  isTestPayload,
+  mergePostUpdate,
   readingMinutes,
   buildRss,
   buildBlogSitemap,
@@ -56,6 +58,8 @@ eq(normalizeStatus('draft'), 'draft', 'status draft');
 eq(normalizeStatus('borrador'), 'draft', 'status borrador');
 eq(normalizeStatus('publish'), 'published', 'status publish');
 eq(normalizeStatus('deleted'), 'archived', 'status deleted');
+eq(normalizeStatus(undefined), undefined, 'status omitido');
+eq(normalizeStatus('banana'), null, 'status desconocido no es published');
 
 const nested = unwrapPayload({ data: { title: 'A', html: '<p>x</p>' } });
 eq(nested.title, 'A', 'unwrap data.title');
@@ -67,8 +71,12 @@ const post = normalizeIncoming({
   cover_image: 'https://www.s-35.com.mx/Assets/Logotipo_Principal.png',
 });
 eq(post.slug, 'como-aplicar-basecoat-plus', 'slug desde título');
-eq(post.status, 'published', 'default published');
+eq(post.status, undefined, 'status omitido no se fuerza a published');
 eq(post.category, 'Panel System', 'categoría desde primer tag');
+eq(mergePostUpdate(null, {
+  title: 'Cómo aplicar Basecoat Plus',
+  markdown: 'x',
+}).merged.status, 'published', 'alta nueva default published');
 assert(post.contentHtml.indexOf('<h3>Superficie</h3>') !== -1, 'markdown en contenido');
 assert(post.readingMinutes >= 1, 'reading time');
 assert(readingMinutes('<p>palabra '.repeat(400) + '</p>') >= 2, 'reading ~400 words');
@@ -130,4 +138,104 @@ const idx = renderIndex([{
 assert(idx.indexOf('class="bl-featured"') !== -1, 'featured');
 assert(idx.indexOf('data-title="artículo destacado"') !== -1 || idx.indexOf('data-title="art') !== -1, 'featured filtrable');
 
-console.log('OK blog unit tests');
+const holoHtml = normalizeIncoming({
+  article: {
+    title: 'Holo HTML',
+    contentHtml: '<p>Aplicación de <strong>Basecoat</strong></p>',
+    featuredImage: 'https://www.s-35.com.mx/Assets/Logotipo_Principal.png',
+  },
+});
+eq(holoHtml.title, 'Holo HTML', 'holo article.title');
+assert(holoHtml.contentHtml.indexOf('Basecoat') !== -1, 'holo contentHtml');
+eq(holoHtml.coverImage, 'https://www.s-35.com.mx/Assets/Logotipo_Principal.png', 'holo featuredImage');
+
+const holoMd = normalizeIncoming({
+  article: {
+    title: 'Holo Markdown',
+    contentMarkdown: '## Superficie\n\nSolo markdown.',
+  },
+});
+eq(holoMd.title, 'Holo Markdown', 'holo md title');
+assert(holoMd.contentHtml.indexOf('<h3>Superficie</h3>') !== -1, 'holo contentMarkdown');
+
+assert(isTestPayload({ test: true }), 'test raíz');
+assert(isTestPayload({ article: { test: true } }), 'test anidado');
+assert(!isTestPayload({ title: 'x' }), 'no test');
+
+const existing = {
+  slug: 'nota-existente',
+  title: 'Título original',
+  contentHtml: '<p>contenido que debe quedarse</p>',
+  excerpt: 'resumen',
+  status: 'published',
+  coverImage: 'https://example.com/a.jpg',
+  tags: ['Estucos'],
+  author: 'Productos S-35',
+};
+const patched = mergePostUpdate(existing, { slug: 'nota-existente', status: 'draft' });
+eq(patched.merged.contentHtml, '<p>contenido que debe quedarse</p>', 'PATCH no borra contenido');
+eq(patched.merged.title, 'Título original', 'PATCH conserva título');
+eq(patched.merged.status, 'draft', 'PATCH cambia status');
+eq(mergePostUpdate(existing, { slug: 'nota-existente', status: 'weird' }).merged.status, 'published', 'status desconocido no publica');
+
+function xssHas(html, needle) {
+  return String(html || '').toLowerCase().indexOf(needle) !== -1;
+}
+const xssVectors = [
+  '<img src=x/onerror=alert(3)>',
+  '<svg/onload=alert(1)>',
+  '<a href="javas&#99;ript:alert(1)">x</a>',
+  '<a href="java\tscript:alert(1)">x</a>',
+  '<a href="vbscript:msgbox(1)">x</a>',
+  '<p>ok</p><script>alert(1)</script>',
+];
+xssVectors.forEach(function (v, i) {
+  const clean = sanitizeHtml(v);
+  assert(!xssHas(clean, 'onerror'), 'xss onerror ' + i);
+  assert(!xssHas(clean, 'onload'), 'xss onload ' + i);
+  assert(!xssHas(clean, '<svg'), 'xss svg ' + i);
+  assert(!xssHas(clean, 'javascript:'), 'xss javascript ' + i);
+  assert(!xssHas(clean, 'vbscript:'), 'xss vbscript ' + i);
+  assert(!xssHas(clean, '<script'), 'xss script ' + i);
+  assert(!/alert\s*\(/i.test(clean), 'xss alert ' + i);
+});
+assert(sanitizeHtml('<p>ok</p>').indexOf('<p>ok</p>') !== -1, 'sanitize conserva p');
+
+process.env.BLOG_WEBHOOK_SECRET = 'test-secret-blog-s35';
+const webhook = require('../api/blog/webhook');
+function mockRes() {
+  return {
+    statusCode: 0,
+    body: null,
+    headers: {},
+    setHeader: function (k, v) { this.headers[k] = v; },
+    status: function (c) { this.statusCode = c; return this; },
+    json: function (b) { this.body = b; return this; },
+    end: function () {},
+  };
+}
+function runWebhook(method, body, headers) {
+  const res = mockRes();
+  const req = { method: method, body: body || {}, headers: headers || {}, query: {} };
+  return Promise.resolve(webhook(req, res)).then(function () { return res; });
+}
+
+runWebhook('GET', {}, {}).then(function (res) {
+  eq(res.statusCode, 405, 'GET webhook 405');
+  const dumped = JSON.stringify(res.body || {});
+  assert(dumped.toLowerCase().indexOf('authorization') === -1, 'GET no revela Authorization');
+  assert(dumped.toLowerCase().indexOf('bearer') === -1, 'GET no revela Bearer');
+  assert(dumped.toLowerCase().indexOf('webhook-secret') === -1, 'GET no revela secret header');
+  return runWebhook('POST', { test: true }, { authorization: 'Bearer test-secret-blog-s35' });
+}).then(function (res) {
+  eq(res.statusCode, 200, 'test ping 200');
+  assert(res.body && res.body.ok === true && res.body.test === true, 'test ping body');
+  assert(!res.body.post && !res.body.slug, 'test ping no guarda artículo');
+  return runWebhook('POST', { test: true }, {});
+}).then(function (res) {
+  eq(res.statusCode, 401, 'test ping exige auth');
+  console.log('OK blog unit tests');
+}).catch(function (err) {
+  console.error('FAIL webhook async', err);
+  process.exit(1);
+});

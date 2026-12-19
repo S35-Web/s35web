@@ -1,6 +1,6 @@
 'use strict';
 
-const { parseBody, webhookAuthorized, upsertPost, publicPost, postsCol, slugify } = require('../_lib/blog');
+const { parseBody, webhookAuthorized, upsertPost, publicPost, postsCol, slugify, isTestPayload } = require('../_lib/blog');
 
 function cors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -16,11 +16,7 @@ module.exports = async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    res.status(200).json({
-      ok: true,
-      service: 's35-blog-webhook',
-      hint: 'POST JSON con Authorization: Bearer $BLOG_WEBHOOK_SECRET',
-    });
+    res.status(405).json({ ok: false });
     return;
   }
 
@@ -53,7 +49,11 @@ module.exports = async function handler(req, res) {
     }
 
     const body = parseBody(req);
-    const result = await upsertPost(body);
+    if (isTestPayload(body)) {
+      res.status(200).json({ ok: true, test: true });
+      return;
+    }
+    const result = await upsertPost(body, { partial: req.method === 'PATCH' });
     res.status(result.created ? 201 : 200).json({
       ok: true,
       created: result.created,

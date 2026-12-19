@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const sanitizeHtmlLib = require('sanitize-html');
 
 const SITE_ORIGIN = process.env.SITE_ORIGIN || 'https://www.s-35.com.mx';
 const WHATSAPP = '526671681538';
@@ -55,16 +56,44 @@ function stripTags(html) {
     .trim();
 }
 
+const SANITIZE_OPTIONS = {
+  allowedTags: sanitizeHtmlLib.defaults.allowedTags.concat([
+    'img', 'h1', 'h2', 'figure', 'figcaption', 'picture', 'source',
+  ]),
+  allowedAttributes: {
+    a: ['href', 'name', 'target', 'rel'],
+    img: ['src', 'srcset', 'alt', 'title', 'width', 'height', 'loading', 'decoding'],
+    source: ['srcset', 'type', 'sizes'],
+    td: ['colspan', 'rowspan'],
+    th: ['colspan', 'rowspan'],
+    '*': ['class'],
+  },
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowedSchemesByTag: {
+    img: ['http', 'https'],
+    a: ['http', 'https', 'mailto'],
+  },
+  allowProtocolRelative: false,
+  exclusiveFilter: function (frame) {
+    return frame.tag === 'img' && !frame.attribs.src;
+  },
+  transformTags: {
+    a: sanitizeHtmlLib.simpleTransform('a', { rel: 'noopener' }),
+    img: function (tagName, attribs) {
+      const src = String(attribs.src || '').trim();
+      const safe = /^(https?:\/\/|\/)[^/]/i.test(src) || /^https?:\/\//i.test(src);
+      if (!safe || /onerror|onload|javascript:|vbscript:/i.test(src)) {
+        const next = Object.assign({}, attribs);
+        delete next.src;
+        return { tagName: tagName, attribs: next };
+      }
+      return { tagName: tagName, attribs: attribs };
+    },
+  },
+};
+
 function sanitizeHtml(html) {
-  let s = String(html || '');
-  s = s.replace(/<(script|style|iframe|object|embed|link|meta|base|form|svg|math)(\s[^>]*)?>[\s\S]*?<\/\1>/gi, '');
-  s = s.replace(/<\/?(script|style|iframe|object|embed|link|meta|base|form|svg|math)(\s[^>]*)?\/?>/gi, '');
-  s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
-  s = s.replace(/\s(href|src|xlink:href|action)\s*=\s*(['"]?)\s*javascript:/gi, ' $1=$2');
-  s = s.replace(/srcdoc\s*=/gi, 'data-blocked=');
-  s = s.replace(/javascript:/gi, '');
-  s = s.replace(/data:text\/html/gi, '');
-  return s;
+  return sanitizeHtmlLib(String(html || ''), SANITIZE_OPTIONS);
 }
 
 function markdownToHtml(md) {
@@ -185,11 +214,12 @@ function toTagList(value) {
 }
 
 function normalizeStatus(value) {
-  const v = String(value == null ? 'published' : value).toLowerCase().trim();
+  if (value == null || value === '') return undefined;
+  const v = String(value).toLowerCase().trim();
   if (['draft', 'borrador', 'unpublished', 'unpublish', 'private'].indexOf(v) !== -1) return 'draft';
   if (['deleted', 'delete', 'archived', 'archive'].indexOf(v) !== -1) return 'archived';
   if (['published', 'publish', 'live', 'public', 'publico', 'público'].indexOf(v) !== -1) return 'published';
-  return 'published';
+  return null;
 }
 
 function parseDate(value) {
@@ -201,11 +231,28 @@ function parseDate(value) {
 
 function unwrapPayload(body) {
   if (!body || typeof body !== 'object') return {};
-  const nested = body.data || body.post || body.article || body.payload;
-  if (nested && typeof nested === 'object' && (nested.title || nested.content || nested.html || nested.markdown || nested.slug)) {
-    return nested;
+  const nested = body.article || body.data || body.post || body.payload;
+  if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+    return Object.assign({}, body, nested);
   }
   return body;
+}
+
+function isTestPayload(body) {
+  if (!body || typeof body !== 'object') return false;
+  if (body.test === true || body.test === 'true') return true;
+  const nested = body.article || body.data || body.post || body.payload;
+  return !!(nested && typeof nested === 'object' && (nested.test === true || nested.test === 'true'));
+}
+
+function firstPresent(obj, keys) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  for (let i = 0; i < keys.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(obj, keys[i])) continue;
+    const v = obj[keys[i]];
+    if (v != null && v !== '') return v;
+  }
+  return undefined;
 }
 
 function parseBody(req) {
@@ -279,38 +326,84 @@ function listCard(doc) {
   };
 }
 
+const HTML_KEYS = ['contentHtml', 'html', 'content_html', 'body_html'];
+const MD_KEYS = ['contentMarkdown', 'markdown', 'md', 'content_markdown'];
+const BODY_KEYS = ['content', 'body', 'article_html', 'text'];
+const COVER_KEYS = [
+  'featuredImage', 'cover_image', 'coverImage', 'image', 'cover',
+  'og_image', 'featured_image', 'hero_image',
+];
+
 function normalizeIncoming(raw) {
   const src = unwrapPayload(raw);
-  const title = String(pick(src, ['title', 'name', 'headline'], '')).trim();
-  const givenSlug = pick(src, ['slug', 'url_slug', 'permalink'], '');
+  const provided = {};
+  const titleRaw = firstPresent(src, ['title', 'name', 'headline']);
+  const title = titleRaw != null ? String(titleRaw).trim() : '';
+  if (title) provided.title = true;
+
+  const givenSlug = firstPresent(src, ['slug', 'url_slug', 'permalink']);
   const slug = slugify(givenSlug || title);
-  const markdown = pick(src, ['markdown', 'md', 'content_markdown'], '');
-  const htmlRaw = pick(src, ['html', 'content_html', 'body_html'], '');
-  const contentRaw = pick(src, ['content', 'body', 'article_html', 'text'], '');
+  if (givenSlug || title) provided.slug = true;
+
+  const htmlRaw = firstPresent(src, HTML_KEYS);
+  const markdown = firstPresent(src, MD_KEYS);
+  const contentRaw = firstPresent(src, BODY_KEYS);
   let contentHtml = '';
   let contentMarkdown = '';
-  if (htmlRaw) {
+  if (htmlRaw != null) {
+    provided.contentHtml = true;
     contentHtml = sanitizeHtml(htmlRaw);
-  } else if (markdown) {
+  } else if (markdown != null) {
+    provided.contentHtml = true;
+    provided.contentMarkdown = true;
     contentMarkdown = String(markdown);
     contentHtml = sanitizeHtml(markdownToHtml(contentMarkdown));
-  } else if (contentRaw) {
+  } else if (contentRaw != null) {
+    provided.contentHtml = true;
     if (looksLikeHtml(contentRaw)) contentHtml = sanitizeHtml(contentRaw);
     else {
+      provided.contentMarkdown = true;
       contentMarkdown = String(contentRaw);
       contentHtml = sanitizeHtml(markdownToHtml(contentMarkdown));
     }
   }
-  const excerpt = excerptFrom(contentHtml, pick(src, ['excerpt', 'summary', 'description', 'dek'], ''));
-  const coverImage = String(pick(src, ['cover_image', 'coverImage', 'image', 'cover', 'og_image', 'featured_image', 'hero_image'], '') || '').trim();
-  const tags = toTagList(pick(src, ['tags', 'keywords'], []));
-  let category = String(pick(src, ['category', 'categoria', 'section', 'topic'], '') || '').trim();
-  if (!category && tags.length) category = tags[0];
-  const status = normalizeStatus(pick(src, ['status', 'state', 'visibility'], 'published'));
-  const publishedAt = parseDate(pick(src, ['published_at', 'publishedAt', 'date', 'publish_date'], null));
-  const author = String(pick(src, ['author', 'author_name'], 'Productos S-35')).trim() || 'Productos S-35';
-  const metaTitle = String(pick(src, ['meta_title', 'seo_title', 'metaTitle'], title)).trim() || title;
-  const metaDescription = String(pick(src, ['meta_description', 'seo_description', 'metaDescription'], excerpt)).trim().slice(0, 320);
+
+  const excerptRaw = firstPresent(src, ['excerpt', 'summary', 'description', 'dek']);
+  const excerpt = excerptFrom(contentHtml, excerptRaw != null ? excerptRaw : '');
+  if (excerptRaw != null) provided.excerpt = true;
+
+  const coverRaw = firstPresent(src, COVER_KEYS);
+  const coverImage = coverRaw != null ? String(coverRaw).trim() : '';
+  if (coverRaw != null) provided.coverImage = true;
+
+  const tagsRaw = firstPresent(src, ['tags', 'keywords']);
+  const tags = tagsRaw != null ? toTagList(tagsRaw) : [];
+  if (tagsRaw != null) provided.tags = true;
+
+  const categoryRaw = firstPresent(src, ['category', 'categoria', 'section', 'topic']);
+  let category = categoryRaw != null ? String(categoryRaw).trim() : '';
+  if (categoryRaw != null) provided.category = true;
+  else if (tags.length) category = tags[0];
+
+  const statusRaw = firstPresent(src, ['status', 'state', 'visibility']);
+  const status = normalizeStatus(statusRaw);
+  if (statusRaw != null) provided.status = true;
+
+  const publishedRaw = firstPresent(src, ['published_at', 'publishedAt', 'date', 'publish_date']);
+  const publishedAt = parseDate(publishedRaw);
+  if (publishedRaw != null) provided.publishedAt = true;
+
+  const authorRaw = firstPresent(src, ['author', 'author_name']);
+  const author = authorRaw != null ? (String(authorRaw).trim() || 'Productos S-35') : 'Productos S-35';
+  if (authorRaw != null) provided.author = true;
+
+  const metaTitleRaw = firstPresent(src, ['meta_title', 'seo_title', 'metaTitle']);
+  const metaTitle = (metaTitleRaw != null ? String(metaTitleRaw).trim() : '') || title;
+  if (metaTitleRaw != null) provided.metaTitle = true;
+
+  const metaDescRaw = firstPresent(src, ['meta_description', 'seo_description', 'metaDescription']);
+  const metaDescription = (metaDescRaw != null ? String(metaDescRaw).trim() : excerpt).slice(0, 320);
+  if (metaDescRaw != null) provided.metaDescription = true;
 
   return {
     title,
@@ -327,7 +420,39 @@ function normalizeIncoming(raw) {
     metaTitle,
     metaDescription,
     readingMinutes: readingMinutes(contentHtml),
+    provided,
   };
+}
+
+function mergePostUpdate(existing, incoming) {
+  const data = normalizeIncoming(incoming);
+  const p = data.provided || {};
+  const base = existing ? Object.assign({}, existing) : {};
+  if (p.title) base.title = data.title;
+  if (p.slug) base.slug = data.slug;
+  else if (!base.slug && data.slug && data.slug !== 'articulo') base.slug = data.slug;
+  if (p.contentHtml) base.contentHtml = data.contentHtml;
+  if (p.contentMarkdown) base.contentMarkdown = data.contentMarkdown;
+  if (p.excerpt) base.excerpt = data.excerpt;
+  else if (p.contentHtml) base.excerpt = data.excerpt;
+  if (p.coverImage) base.coverImage = data.coverImage;
+  if (p.tags) base.tags = data.tags;
+  if (p.category) base.category = data.category;
+  if (p.status && data.status) base.status = data.status;
+  if (p.publishedAt) base.publishedAt = data.publishedAt;
+  if (p.author) base.author = data.author;
+  if (p.metaTitle) base.metaTitle = data.metaTitle;
+  if (p.metaDescription) base.metaDescription = data.metaDescription;
+  if (!base.title && data.title) base.title = data.title;
+  if (!base.author) base.author = data.author || 'Productos S-35';
+  if (!base.status) base.status = data.status || 'published';
+  if (p.contentHtml || !base.readingMinutes) {
+    base.readingMinutes = readingMinutes(base.contentHtml || '');
+  }
+  if (!base.excerpt) base.excerpt = excerptFrom(base.contentHtml || '', '');
+  if (!base.metaTitle) base.metaTitle = base.title;
+  if (!base.metaDescription) base.metaDescription = base.excerpt;
+  return { data: data, merged: base };
 }
 
 async function postsCol() {
@@ -342,51 +467,72 @@ async function postsCol() {
   return col;
 }
 
-async function upsertPost(incoming) {
-  const data = normalizeIncoming(incoming);
-  if (!data.title) {
+async function upsertPost(incoming, opts) {
+  const partial = !!(opts && opts.partial);
+  const parsed = normalizeIncoming(incoming);
+  const col = await postsCol();
+  const now = new Date();
+  const slug = parsed.slug && parsed.slug !== 'articulo' ? parsed.slug : '';
+  if (!slug) {
+    const err = new Error('Falta el título o el slug');
+    err.statusCode = 400;
+    throw err;
+  }
+  const existing = await col.findOne({ slug: slug });
+  if (partial && !existing) {
+    const err = new Error('Artículo no encontrado');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (parsed.provided.status && parsed.status == null) {
+    const err = new Error('Estado no válido');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const { merged } = mergePostUpdate(existing, incoming);
+  if (!merged.title) {
     const err = new Error('Falta el título');
     err.statusCode = 400;
     throw err;
   }
-  if (!data.contentHtml && data.status === 'published') {
+  const nextStatus = merged.status || 'published';
+  if (nextStatus === 'published' && !merged.contentHtml) {
     const err = new Error('Falta el contenido');
     err.statusCode = 400;
     throw err;
   }
-  const col = await postsCol();
-  const now = new Date();
-  const existing = await col.findOne({ slug: data.slug });
-  const publishedAt = data.publishedAt ||
-    (data.status === 'published' ? (existing && existing.publishedAt) || now : existing && existing.publishedAt || null);
+
+  const publishedAt = merged.publishedAt ||
+    (nextStatus === 'published' ? (existing && existing.publishedAt) || now : existing && existing.publishedAt || null);
 
   const $set = {
-    title: data.title,
-    slug: data.slug,
-    excerpt: data.excerpt,
-    contentHtml: data.contentHtml,
-    coverImage: data.coverImage,
-    tags: data.tags,
-    category: data.category,
-    status: data.status,
+    title: merged.title,
+    slug: slug,
+    excerpt: merged.excerpt || '',
+    contentHtml: merged.contentHtml || '',
+    coverImage: merged.coverImage || '',
+    tags: Array.isArray(merged.tags) ? merged.tags : [],
+    category: merged.category || '',
+    status: nextStatus,
     publishedAt: publishedAt,
     updatedAt: now,
-    author: data.author,
-    metaTitle: data.metaTitle,
-    metaDescription: data.metaDescription,
-    readingMinutes: data.readingMinutes,
+    author: merged.author || 'Productos S-35',
+    metaTitle: merged.metaTitle || merged.title,
+    metaDescription: merged.metaDescription || merged.excerpt || '',
+    readingMinutes: merged.readingMinutes || readingMinutes(merged.contentHtml || ''),
   };
-  if (data.contentMarkdown) $set.contentMarkdown = data.contentMarkdown;
+  if (merged.contentMarkdown) $set.contentMarkdown = merged.contentMarkdown;
 
   const result = await col.findOneAndUpdate(
-    { slug: data.slug },
+    { slug: slug },
     {
       $set: $set,
       $setOnInsert: { createdAt: now },
     },
-    { upsert: true, returnDocument: 'after' }
+    { upsert: !partial, returnDocument: 'after' }
   );
-  const doc = result && result.value ? result.value : await col.findOne({ slug: data.slug });
+  const doc = result && result.value ? result.value : await col.findOne({ slug: slug });
   return { doc, created: !existing };
 }
 
@@ -510,12 +656,14 @@ module.exports = {
   toTagList,
   normalizeStatus,
   unwrapPayload,
+  isTestPayload,
   parseBody,
   webhookAuthorized,
   whatsappUrl,
   publicPost,
   listCard,
   normalizeIncoming,
+  mergePostUpdate,
   postsCol,
   upsertPost,
   listPublished,

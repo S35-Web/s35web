@@ -72,14 +72,14 @@ module.exports = async function handler(req, res) {
       if (!stored) {
         res.status(503).json({
           ok: false,
-          error: 'No se pudo guardar el correo. Intente más tarde o escríbanos por WhatsApp.',
+          error: 'No se pudo registrar el correo. Intente más tarde o escríbanos por WhatsApp.',
         });
         return;
       }
       res.status(200).json({
         ok: true,
         configured: false,
-        message: 'Recibimos su correo. El boletín de Mailchimp se activará cuando el equipo configure la audiencia.',
+        message: '¡Gracias! Registramos tu correo para recibir las novedades de Productos S-35.',
       });
       return;
     }
@@ -96,7 +96,7 @@ module.exports = async function handler(req, res) {
       res.status(200).json({
         ok: true,
         configured: false,
-        message: 'Recibimos su correo. Falta el datacenter en MAILCHIMP_API_KEY.',
+        message: '¡Gracias! Registramos tu correo para recibir las novedades de Productos S-35.',
       });
       return;
     }
