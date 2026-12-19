@@ -21,6 +21,32 @@
   });
 
   var params = new URLSearchParams(window.location.search);
+  var catParam = params.get('cat');
+  if (catParam) {
+    qsa('[data-filter-group]').forEach(function (group) {
+      var btn = qs('button[data-cat="' + catParam + '"]', group);
+      if (btn) btn.click();
+    });
+  }
+
+  qsa('.ml-related-articles[data-material-slug]').forEach(function (box) {
+    var slug = box.getAttribute('data-material-slug');
+    var list = qs('.ml-related-articles-list', box);
+    if (!slug || !list) return;
+    fetch('/api/blog/posts?material=' + encodeURIComponent(slug))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var items = (data && data.items) || [];
+        if (!items.length) return;
+        list.hidden = false;
+        list.innerHTML = items.slice(0, 6).map(function (p) {
+          var href = '/laboratorio/articulos/' + encodeURIComponent(p.slug);
+          return '<li><a href="' + href + '">' + (p.title || p.slug) + '</a></li>';
+        }).join('');
+      })
+      .catch(function () {});
+  });
+
   if (params.get('utm_source') === 'packaging') {
     var bar = qs('[data-packaging-banner]');
     if (bar) bar.hidden = false;

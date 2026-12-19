@@ -19,7 +19,13 @@ module.exports = async function handler(req, res) {
       return;
     }
     const posts = await listPublished(100);
-    res.status(200).json({ ok: true, items: posts.map(listCard) });
+    const material = req.query && req.query.material ? String(req.query.material) : '';
+    let items = posts.map(listCard).filter(Boolean);
+    if (material) {
+      const { postsRelatedToMaterial } = require('../_lib/blog-materials');
+      items = postsRelatedToMaterial(items, material);
+    }
+    res.status(200).json({ ok: true, items: items });
   } catch (err) {
     console.error('blog posts', err);
     res.status(500).json({ ok: false, error: 'Error del servidor' });

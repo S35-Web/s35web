@@ -4,8 +4,14 @@ const crypto = require('crypto');
 const sanitizeHtmlLib = require('sanitize-html');
 
 const SITE_ORIGIN = process.env.SITE_ORIGIN || 'https://www.s-35.com.mx';
+const ARTICLE_PATH = '/laboratorio/articulos';
 const WHATSAPP = '526671681538';
 const COLLECTION = 'blog_posts';
+
+function articleUrl(slug) {
+  const origin = SITE_ORIGIN.replace(/\/$/, '');
+  return origin + ARTICLE_PATH + (slug ? '/' + slug : '');
+}
 const WORDS_PER_MINUTE = 200;
 
 let indexesReady = false;
@@ -308,6 +314,7 @@ function publicPost(doc) {
     updatedAt: updatedAt || null,
     readingMinutes: doc.readingMinutes || readingMinutes(doc.contentHtml),
     author: doc.author || 'Productos S-35',
+    url: articleUrl(doc.slug),
   };
 }
 
@@ -582,7 +589,7 @@ function xmlEscape(s) {
 function buildRss(posts) {
   const origin = SITE_ORIGIN.replace(/\/$/, '');
   const items = (posts || []).map(function (p) {
-    const url = origin + '/blog/' + p.slug;
+    const url = origin + ARTICLE_PATH + '/' + p.slug;
     const date = p.publishedAt ? new Date(p.publishedAt).toUTCString() : new Date().toUTCString();
     const desc = xmlEscape(p.excerpt || stripTags(p.contentHtml).slice(0, 280));
     const enclosure = p.coverImage
@@ -601,11 +608,11 @@ function buildRss(posts) {
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n' +
     '  <channel>\n' +
-    '    <title>Blog · Productos S-35</title>\n' +
-    '    <link>' + origin + '/blog</link>\n' +
-    '    <description>Artículos técnicos y de aplicación sobre materiales S-35: adhesivos, microconcretos, basecoats, estucos y selladores.</description>\n' +
+    '    <title>Artículos · Laboratorio S-35</title>\n' +
+    '    <link>' + origin + ARTICLE_PATH + '</link>\n' +
+    '    <description>Artículos, noticias y avances de Laboratorio S-35: materiales, aplicación y caracterización.</description>\n' +
     '    <language>es-mx</language>\n' +
-    '    <atom:link href="' + origin + '/blog/rss.xml" rel="self" type="application/rss+xml"/>\n' +
+    '    <atom:link href="' + origin + ARTICLE_PATH + '/rss.xml" rel="self" type="application/rss+xml"/>\n' +
     items + '\n' +
     '  </channel>\n' +
     '</rss>\n';
@@ -614,12 +621,12 @@ function buildRss(posts) {
 function buildBlogSitemap(posts) {
   const origin = SITE_ORIGIN.replace(/\/$/, '');
   const today = new Date().toISOString().slice(0, 10);
-  let urls = '  <url>\n    <loc>' + origin + '/blog</loc>\n    <lastmod>' + today +
+  let urls = '  <url>\n    <loc>' + origin + ARTICLE_PATH + '</loc>\n    <lastmod>' + today +
     '</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>\n';
   (posts || []).forEach(function (p) {
     const last = p.updatedAt || p.publishedAt;
     const lastmod = last ? new Date(last).toISOString().slice(0, 10) : today;
-    urls += '  <url>\n    <loc>' + origin + '/blog/' + xmlEscape(p.slug) + '</loc>\n    <lastmod>' +
+    urls += '  <url>\n    <loc>' + origin + ARTICLE_PATH + '/' + xmlEscape(p.slug) + '</loc>\n    <lastmod>' +
       lastmod + '</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n';
   });
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
@@ -644,6 +651,8 @@ function formatDateEs(value) {
 
 module.exports = {
   SITE_ORIGIN,
+  ARTICLE_PATH,
+  articleUrl,
   WHATSAPP,
   slugify,
   escapeHtml,

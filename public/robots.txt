@@ -3,7 +3,7 @@ Allow: /
 
 # Sitemap
 Sitemap: https://www.s-35.com.mx/sitemap.xml
-Sitemap: https://www.s-35.com.mx/blog/sitemap.xml
+Sitemap: https://www.s-35.com.mx/laboratorio/articulos/sitemap.xml
 
 # Disallow admin pages
 Disallow: /admin.html
@@ -14,8 +14,6 @@ Disallow: /tv.html
 # Allow all other content
 Allow: /Assets/
 Allow: /productos
-Allow: /blog
-Allow: /blog/
 Allow: /conoce-mas.html
 Allow: /laboratorio
 Allow: /laboratorio/
@@ -25,4 +23,3 @@ Allow: /cookies.html
 
 # Crawl delay (optional)
 Crawl-delay: 1
-

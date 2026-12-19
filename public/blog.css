@@ -1,14 +1,15 @@
 /* Blog S-35 — editorial técnico, alineado a fichas de producto */
 
+.bl-lab,
 .bl-page {
   --bl-black: #000;
-  --bl-ink: #2a2a2a;
+  --bl-ink: #111;
   --bl-muted: #6a6a6a;
   --bl-line: #e2e2e2;
   --bl-wash: #f4f4f4;
-  --bl-accent: #2f7d32;
-  --bl-sans: 'Archivo', Helvetica, 'Helvetica Neue', Arial, sans-serif;
-  --bl-serif: 'EB Garamond', Georgia, serif;
+  --bl-accent: #000;
+  --bl-sans: Helvetica, 'Helvetica Neue', Arial, sans-serif;
+  --bl-serif: Helvetica, 'Helvetica Neue', Arial, sans-serif;
   background: #fff;
   color: var(--bl-black);
   font-family: var(--bl-sans);
@@ -16,6 +17,7 @@
   min-height: 100vh;
 }
 
+.bl-lab .nav,
 .bl-page .nav {
   background: #000;
   height: 60px;
@@ -23,6 +25,8 @@
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.12);
 }
 
+.bl-lab .nav-link,
+.bl-lab .contact-btn,
 .bl-page .nav-link,
 .bl-page .contact-btn {
   color: #fff;
@@ -50,7 +54,7 @@
 .bl-main {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 7.5rem 1.5rem 4rem;
+  padding: 2.5rem 1.5rem 4rem;
 }
 
 .bl-main--article {
@@ -450,6 +454,75 @@
   }
 
   .bl-main {
-    padding-top: 6.5rem;
+    padding-top: 1.5rem;
   }
+}
+
+.bl-related-materials,
+.ml-related-articles {
+  margin: 2.5rem 0;
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--bl-line, #e2e2e2);
+}
+
+.ml-related-list,
+.ml-related-articles-list {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+
+.ml-related-list li,
+.ml-related-articles-list li {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #eee;
+}
+
+.ml-hub-pillar {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid #000;
+}
+
+.ml-hub-cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 0.75rem;
+  margin: 1.25rem 0;
+}
+
+.ml-hub-cat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 1rem;
+  border: 1px solid #000;
+  color: #000;
+  text-decoration: none;
+}
+
+.ml-hub-cat:hover {
+  background: #000;
+  color: #fff;
+}
+
+.ml-hub-cat-code {
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+}
+
+.ml-hub-more {
+  margin: 1.25rem 0;
+}
+
+.ml-hub-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin-top: 1rem;
+}
+
+.ml-hub-links a {
+  color: #000;
+  text-decoration: underline;
 }

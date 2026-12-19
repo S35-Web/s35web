@@ -59,7 +59,7 @@ module.exports = async function handler(req, res) {
       created: result.created,
       slug: result.doc.slug,
       status: result.doc.status,
-      url: (process.env.SITE_ORIGIN || 'https://www.s-35.com.mx').replace(/\/$/, '') + '/blog/' + result.doc.slug,
+      url: (process.env.SITE_ORIGIN || 'https://www.s-35.com.mx').replace(/\/$/, '') + '/laboratorio/articulos/' + result.doc.slug,
       post: publicPost(result.doc),
     });
   } catch (err) {

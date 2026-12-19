@@ -104,15 +104,19 @@ const rss = buildRss([{
   coverImage: 'https://example.com/c.jpg',
 }]);
 assert(rss.indexOf('<rss version="2.0"') !== -1, 'rss version');
-assert(rss.indexOf('/blog/nota') !== -1, 'rss link');
+assert(rss.indexOf('/laboratorio/articulos/nota') !== -1, 'rss link');
 assert(rss.indexOf('Nota &lt;técnica&gt;') !== -1, 'rss title escaped');
 assert(rss.indexOf('es-mx') !== -1, 'rss lang');
 
 const sm = buildBlogSitemap([{ slug: 'nota', publishedAt: '2026-12-19T00:00:00.000Z' }]);
-assert(sm.indexOf('/blog</loc>') !== -1, 'sitemap index');
-assert(sm.indexOf('/blog/nota') !== -1, 'sitemap post');
+assert(sm.indexOf('/laboratorio/articulos</loc>') !== -1, 'sitemap index');
+assert(sm.indexOf('/laboratorio/articulos/nota') !== -1, 'sitemap post');
 
-const { renderIndex, renderArticle } = require('../api/_lib/blog-html');
+const { renderHub, renderIndex, renderArticle } = require('../api/_lib/blog-html');
+const { relatedMaterialsForPost } = require('../api/_lib/blog-materials');
+const { articleUrl } = require('../api/_lib/blog');
+const fs = require('fs');
+const path = require('path');
 const evil = renderArticle({
   slug: 'x',
   title: 'Nota</script><script>alert(1)</script>',
@@ -137,6 +141,43 @@ const idx = renderIndex([{
 }]);
 assert(idx.indexOf('class="bl-featured"') !== -1, 'featured');
 assert(idx.indexOf('data-title="artículo destacado"') !== -1 || idx.indexOf('data-title="art') !== -1, 'featured filtrable');
+assert(idx.indexOf('https://www.s-35.com.mx/laboratorio/articulos') !== -1, 'index canonical articulos');
+assert(idx.indexOf('og:locale') !== -1, 'index og locale');
+assert(idx.indexOf('twitter:card') !== -1, 'index twitter');
+assert(idx.indexOf('s35web.vercel.app') === -1, 'index sin vercel.app');
+assert(idx.indexOf('Artículos · Noticias y avances') !== -1, 'index etiqueta editorial');
+
+const hub = renderHub([{
+  slug: 'destacado',
+  title: 'Artículo destacado',
+  excerpt: 'Resumen',
+  publishedAt: '2026-12-19T00:00:00.000Z',
+  readingMinutes: 2,
+}]);
+assert(hub.indexOf('rel="canonical" href="https://www.s-35.com.mx/laboratorio"') !== -1, 'hub canonical');
+assert(hub.indexOf('"@type":"CollectionPage"') !== -1, 'hub CollectionPage');
+assert(hub.indexOf('Compendio de materiales') !== -1, 'hub materiales');
+assert(hub.indexOf('/laboratorio/articulos') !== -1, 'hub enlace articulos');
+assert(hub.indexOf('s35web.vercel.app') === -1, 'hub sin vercel.app');
+eq(articleUrl('mi-nota'), 'https://www.s-35.com.mx/laboratorio/articulos/mi-nota', 'articleUrl');
+
+const relatedHtml = renderArticle({
+  slug: 'cal-en-estucos',
+  title: 'Cal hidratada en estucos',
+  excerpt: 'Uso de cal',
+  contentHtml: '<p>ok</p>',
+  tags: ['cal'],
+  publishedAt: '2026-12-19T00:00:00.000Z',
+  readingMinutes: 1,
+  author: 'Productos S-35',
+}, []);
+assert(relatedHtml.indexOf('BlogPosting') !== -1, 'article BlogPosting');
+assert(relatedHtml.indexOf('Fichas de materiales relacionadas') !== -1, 'article fichas relacionadas');
+assert(relatedHtml.indexOf('/laboratorio/materials/cal') !== -1, 'article enlace ficha cal');
+assert(relatedHtml.indexOf('https://www.s-35.com.mx/laboratorio/articulos/cal-en-estucos') !== -1, 'article canonical');
+assert(relatedMaterialsForPost({ title: 'Cal hidratada', tags: ['cal'], slug: 'cal-hidratada' }).some(function (m) {
+  return m.slug === 'cal';
+}), 'match cal');
 
 const holoHtml = normalizeIncoming({
   article: {
@@ -234,6 +275,56 @@ runWebhook('GET', {}, {}).then(function (res) {
   return runWebhook('POST', { test: true }, {});
 }).then(function (res) {
   eq(res.statusCode, 401, 'test ping exige auth');
+
+  const vercel = fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8');
+  const cfg = JSON.parse(vercel);
+  function hasRewrite(src, dest) {
+    return cfg.rewrites.some(function (r) { return r.source === src && r.destination === dest; });
+  }
+  function hasRedirect(src, dest) {
+    return cfg.redirects.some(function (r) { return r.source === src && r.destination === dest && r.permanent === true; });
+  }
+  assert(hasRewrite('/laboratorio', '/api/blog/hub'), 'rewrite hub');
+  assert(hasRewrite('/laboratorio/articulos', '/api/blog'), 'rewrite articulos');
+  assert(hasRewrite('/laboratorio/articulos/:slug', '/api/blog/article?slug=:slug'), 'rewrite slug');
+  assert(hasRewrite('/laboratorio/articulos/rss.xml', '/api/blog/rss'), 'rewrite rss');
+  assert(hasRewrite('/laboratorio/articulos/sitemap.xml', '/api/blog/sitemap'), 'rewrite sitemap articulos');
+  assert(hasRedirect('/blog', '/laboratorio/articulos'), '301 blog');
+  assert(hasRedirect('/blog/:slug', '/laboratorio/articulos/:slug'), '301 blog slug');
+  assert(hasRedirect('/blog/rss.xml', '/laboratorio/articulos/rss.xml'), '301 rss');
+  assert(hasRedirect('/blog/sitemap.xml', '/laboratorio/articulos/sitemap.xml'), '301 sitemap');
+  assert(hasRedirect('/materialab', '/laboratorio'), '301 materialab hub');
+  assert(!cfg.redirects.some(function (r) { return r.source === '/laboratorio'; }), 'laboratorio no redirige a materials');
+
+  const labDir = path.join(__dirname, '..', 'public', 'materialab');
+  function walk(dir, acc) {
+    fs.readdirSync(dir).forEach(function (name) {
+      const full = path.join(dir, name);
+      if (fs.statSync(full).isDirectory()) walk(full, acc);
+      else if (name.endsWith('.html')) acc.push(full);
+    });
+    return acc;
+  }
+  const pages = walk(labDir, []);
+  assert(pages.length >= 38, '38 páginas laboratorio');
+  pages.forEach(function (file) {
+    const html = fs.readFileSync(file, 'utf8');
+    assert(html.indexOf('s35web.vercel.app') === -1, 'sin vercel.app ' + path.basename(file));
+    if (html.indexOf('rel="canonical"') !== -1) {
+      assert(html.indexOf('https://www.s-35.com.mx/laboratorio') !== -1, 'canonical s-35 ' + path.basename(file));
+    }
+  });
+  const cal = fs.readFileSync(path.join(labDir, 'materials', 'cal.html'), 'utf8');
+  assert(cal.indexOf('Artículos relacionados') !== -1, 'ficha cal artículos relacionados');
+  assert(cal.indexOf('/laboratorio/articulos') !== -1, 'ficha cal enlace articulos');
+  assert(cal.indexOf('twitter:card') !== -1, 'ficha twitter');
+  assert(cal.indexOf('BreadcrumbList') !== -1, 'ficha breadcrumbs');
+  const robots = fs.readFileSync(path.join(__dirname, '..', 'public', 'robots.txt'), 'utf8');
+  assert(robots.indexOf('/laboratorio/articulos/sitemap.xml') !== -1, 'robots sitemap articulos');
+  const sitemap = fs.readFileSync(path.join(__dirname, '..', 'public', 'sitemap.xml'), 'utf8');
+  assert(sitemap.indexOf('https://www.s-35.com.mx/laboratorio</loc>') !== -1, 'sitemap hub');
+  assert(sitemap.indexOf('/laboratorio/articulos') !== -1, 'sitemap articulos');
+
   console.log('OK blog unit tests');
 }).catch(function (err) {
   console.error('FAIL webhook async', err);
