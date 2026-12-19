@@ -40,10 +40,17 @@ assert(md.indexOf('<strong>negrita</strong>') !== -1, 'md bold');
 assert(md.indexOf('<a href="/productos"') !== -1, 'md link');
 assert(md.indexOf('<li>uno</li>') !== -1, 'md list');
 
-const dirty = sanitizeHtml('<p>ok</p><script>alert(1)</script><img src="x" onerror="alert(1)">');
+const dirty = sanitizeHtml('<p>ok</p><script>alert(1)</script><img src="x" onerror="alert(1)"><svg onload="alert(1)"></svg>');
 assert(dirty.indexOf('<script') === -1, 'sin script');
 assert(dirty.indexOf('onerror') === -1, 'sin onerror');
+assert(dirty.indexOf('<svg') === -1, 'sin svg');
 assert(dirty.indexOf('<p>ok</p>') !== -1, 'conserva p');
+assert(sanitizeHtml('<SCRIPT SRC=x>').indexOf('<SCRIPT') === -1, 'script mayúsculas');
+
+const mdImg = markdownToHtml('Foto ![muro](/Assets/muro.jpg) y [ficha](/productos).');
+assert(mdImg.indexOf('<img src="/Assets/muro.jpg" alt="muro">') !== -1, 'md imagen');
+assert(mdImg.indexOf('!<a') === -1, 'md imagen no se vuelve enlace');
+assert(mdImg.indexOf('<a href="/productos"') !== -1, 'md link sigue');
 
 eq(normalizeStatus('draft'), 'draft', 'status draft');
 eq(normalizeStatus('borrador'), 'draft', 'status borrador');
@@ -96,5 +103,31 @@ assert(rss.indexOf('es-mx') !== -1, 'rss lang');
 const sm = buildBlogSitemap([{ slug: 'nota', publishedAt: '2026-12-19T00:00:00.000Z' }]);
 assert(sm.indexOf('/blog</loc>') !== -1, 'sitemap index');
 assert(sm.indexOf('/blog/nota') !== -1, 'sitemap post');
+
+const { renderIndex, renderArticle } = require('../api/_lib/blog-html');
+const evil = renderArticle({
+  slug: 'x',
+  title: 'Nota</script><script>alert(1)</script>',
+  excerpt: 'ok',
+  contentHtml: '<p>ok</p>',
+  tags: [],
+  publishedAt: '2026-12-19T00:00:00.000Z',
+  readingMinutes: 1,
+  author: 'Productos S-35',
+}, []);
+assert(evil.indexOf('</script><script>alert') === -1, 'json-ld no cierra script');
+assert(evil.indexOf('\\u003c/script>') !== -1 || evil.indexOf('\\u003cscript') !== -1, 'json-ld escapa <');
+
+const idx = renderIndex([{
+  slug: 'destacado',
+  title: 'Artículo destacado',
+  excerpt: 'Resumen',
+  category: 'Estucos',
+  tags: ['Waxtard'],
+  publishedAt: '2026-12-19T00:00:00.000Z',
+  readingMinutes: 2,
+}]);
+assert(idx.indexOf('class="bl-featured"') !== -1, 'featured');
+assert(idx.indexOf('data-title="artículo destacado"') !== -1 || idx.indexOf('data-title="art') !== -1, 'featured filtrable');
 
 console.log('OK blog unit tests');

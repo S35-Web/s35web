@@ -56,15 +56,15 @@ function stripTags(html) {
 }
 
 function sanitizeHtml(html) {
-  return String(html || '')
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<object[\s\S]*?<\/object>/gi, '')
-    .replace(/<embed[\s\S]*?>/gi, '')
-    .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript:/gi, '')
-    .replace(/data:text\/html/gi, '');
+  let s = String(html || '');
+  s = s.replace(/<(script|style|iframe|object|embed|link|meta|base|form|svg|math)(\s[^>]*)?>[\s\S]*?<\/\1>/gi, '');
+  s = s.replace(/<\/?(script|style|iframe|object|embed|link|meta|base|form|svg|math)(\s[^>]*)?\/?>/gi, '');
+  s = s.replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  s = s.replace(/\s(href|src|xlink:href|action)\s*=\s*(['"]?)\s*javascript:/gi, ' $1=$2');
+  s = s.replace(/srcdoc\s*=/gi, 'data-blocked=');
+  s = s.replace(/javascript:/gi, '');
+  s = s.replace(/data:text\/html/gi, '');
+  return s;
 }
 
 function markdownToHtml(md) {
@@ -88,8 +88,8 @@ function markdownToHtml(md) {
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
     s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2" rel="noopener">$1</a>');
     s = s.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<img src="$2" alt="$1">');
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)\s]*)\)/g, '<a href="$2" rel="noopener">$1</a>');
     return s;
   }
 

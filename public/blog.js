@@ -8,29 +8,40 @@
       .replace(/[\u0300-\u036f]/g, '');
   }
 
+  function matchesFilters(el, q, filter) {
+    var title = fold(el.getAttribute('data-title') || '');
+    var excerpt = fold(el.getAttribute('data-excerpt') || '');
+    var category = fold(el.getAttribute('data-category') || '');
+    var tags = fold(el.getAttribute('data-tags') || '');
+    var matchQ = !q || title.indexOf(q) !== -1 || excerpt.indexOf(q) !== -1 || tags.indexOf(q) !== -1;
+    var matchF = true;
+    if (filter.indexOf('cat:') === 0) matchF = category === fold(filter.slice(4));
+    else if (filter.indexOf('tag:') === 0) matchF = tags.split(',').indexOf(fold(filter.slice(4))) !== -1;
+    return matchQ && matchF;
+  }
+
   function applyFilters() {
     var grid = $('blogGrid');
-    if (!grid) return;
     var qEl = $('blogSearch');
     var none = $('blogNone');
+    var featured = document.querySelector('.bl-featured');
+    if (!grid && !featured) return;
     var q = qEl && qEl.value ? fold(qEl.value.trim()) : '';
     var on = document.querySelector('.bl-filter.is-on');
     var filter = on && on.getAttribute('data-filter') ? on.getAttribute('data-filter') : 'all';
-    var cards = grid.querySelectorAll('.bl-card');
     var shown = 0;
-    cards.forEach(function (card) {
-      var title = fold(card.getAttribute('data-title') || '');
-      var excerpt = fold(card.getAttribute('data-excerpt') || '');
-      var category = fold(card.getAttribute('data-category') || '');
-      var tags = fold(card.getAttribute('data-tags') || '');
-      var matchQ = !q || title.indexOf(q) !== -1 || excerpt.indexOf(q) !== -1 || tags.indexOf(q) !== -1;
-      var matchF = true;
-      if (filter.indexOf('cat:') === 0) matchF = category === fold(filter.slice(4));
-      else if (filter.indexOf('tag:') === 0) matchF = tags.split(',').indexOf(fold(filter.slice(4))) !== -1;
-      var ok = matchQ && matchF;
-      card.hidden = !ok;
-      if (ok) shown += 1;
-    });
+    if (featured) {
+      var featuredOk = matchesFilters(featured, q, filter);
+      featured.hidden = !featuredOk;
+      if (featuredOk) shown += 1;
+    }
+    if (grid) {
+      grid.querySelectorAll('.bl-card').forEach(function (card) {
+        var ok = matchesFilters(card, q, filter);
+        card.hidden = !ok;
+        if (ok) shown += 1;
+      });
+    }
     if (none) none.hidden = shown !== 0;
   }
 

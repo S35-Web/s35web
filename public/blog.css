@@ -432,7 +432,8 @@
   margin-top: 2.5rem;
 }
 
-.bl-card[hidden] {
+.bl-card[hidden],
+.bl-featured[hidden] {
   display: none;
 }
 

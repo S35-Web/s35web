@@ -109,7 +109,9 @@ function layout(opts, body) {
   const ogType = opts.ogType || 'website';
   const robots = opts.robots || 'index, follow';
   const jsonLd = opts.jsonLd
-    ? '<script type="application/ld+json">' + JSON.stringify(opts.jsonLd) + '</script>\n'
+    ? '<script type="application/ld+json">' +
+      JSON.stringify(opts.jsonLd).replace(/</g, '\\u003c') +
+      '</script>\n'
     : '';
   return '<!DOCTYPE html>\n<html lang="es-MX">\n<head>\n' +
     '<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">\n' +
@@ -192,7 +194,11 @@ function renderIndex(posts) {
     const cover = featured.coverImage
       ? '<img src="' + escapeAttr(featured.coverImage) + '" alt="">'
       : '<div class="bl-card-ph bl-card-ph--lg" aria-hidden="true"></div>';
-    featuredHtml = '<a class="bl-featured" href="' + href + '">' +
+    featuredHtml = '<a class="bl-featured" href="' + href + '"' +
+      ' data-title="' + escapeAttr((featured.title || '').toLowerCase()) +
+      '" data-excerpt="' + escapeAttr((featured.excerpt || '').toLowerCase()) +
+      '" data-category="' + escapeAttr((featured.category || '').toLowerCase()) +
+      '" data-tags="' + escapeAttr((featured.tags || []).join(',').toLowerCase()) + '">' +
       '<div class="bl-featured-media">' + cover + '</div>' +
       '<div class="bl-featured-copy">' +
       '<p class="bl-kicker">Artículo reciente</p>' +

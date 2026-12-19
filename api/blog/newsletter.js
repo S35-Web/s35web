@@ -49,6 +49,7 @@ module.exports = async function handler(req, res) {
       return;
     }
 
+    let stored = false;
     try {
       const db = await getDb();
       await db.collection('blog_subscribers').createIndex({ email: 1 }, { unique: true });
@@ -60,6 +61,7 @@ module.exports = async function handler(req, res) {
         },
         { upsert: true }
       );
+      stored = true;
     } catch (dbErr) {
       console.error('blog subscriber mongo', dbErr);
     }
@@ -67,6 +69,13 @@ module.exports = async function handler(req, res) {
     const apiKey = String(process.env.MAILCHIMP_API_KEY || '').trim();
     const audience = String(process.env.MAILCHIMP_AUDIENCE_ID || process.env.MAILCHIMP_LIST_ID || '').trim();
     if (!apiKey || !audience) {
+      if (!stored) {
+        res.status(503).json({
+          ok: false,
+          error: 'No se pudo guardar el correo. Intente más tarde o escríbanos por WhatsApp.',
+        });
+        return;
+      }
       res.status(200).json({
         ok: true,
         configured: false,
@@ -77,6 +86,13 @@ module.exports = async function handler(req, res) {
 
     const dc = apiKey.split('-').pop();
     if (!dc || dc === apiKey) {
+      if (!stored) {
+        res.status(503).json({
+          ok: false,
+          error: 'No se pudo completar la suscripción. Intente más tarde.',
+        });
+        return;
+      }
       res.status(200).json({
         ok: true,
         configured: false,
@@ -102,10 +118,17 @@ module.exports = async function handler(req, res) {
       return;
     }
     console.error('mailchimp', mc.status, mc.json);
-    res.status(200).json({
-      ok: true,
-      configured: true,
-      message: 'Recibimos su correo. Si no llega confirmación, escríbanos por WhatsApp.',
+    if (stored) {
+      res.status(200).json({
+        ok: true,
+        configured: true,
+        message: 'Recibimos su correo. Si no llega confirmación, escríbanos por WhatsApp.',
+      });
+      return;
+    }
+    res.status(502).json({
+      ok: false,
+      error: 'No se pudo completar la suscripción. Intente más tarde.',
     });
   } catch (err) {
     console.error('blog newsletter', err);
