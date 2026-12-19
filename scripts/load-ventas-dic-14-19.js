@@ -2,7 +2,8 @@
 'use strict';
 
 /**
- * Carga idempotente de las ventas del 14 al 19 de diciembre de 2026.
+ * Carga idempotente de las ventas del 14 al 19 de diciembre de 2026
+ * (29 del primer lote + 4 faltantes del 19: 64675–64678).
  *
  * s35web no usa SQL. Las ventas vivas y el producto terminado están en Mongo
  * panel_state (s35_pos_sales y s35_finished_stock). Las notas del sistema viejo
@@ -42,7 +43,9 @@ const CLIENT_QUERIES = {
   'María Guadalupe Peñuelas': ['maria', 'guadalupe', 'penuelas'],
   'Luis Cecilio Vega': ['luis', 'cecilio', 'vega'],
   'Grupo Vega': ['grupo', 'vega'],
-  'Mirna García / Pisos y Complementos Navolato': ['mirna', 'garcia']
+  'Mirna García / Pisos y Complementos Navolato': ['mirna', 'garcia'],
+  'Carvamat': ['carvamat'],
+  'GMARBO': ['gmarbo']
 };
 
 function fold(value) {
@@ -198,9 +201,9 @@ function main() {
   const payload = JSON.parse(fs.readFileSync(PAYLOAD, 'utf8'));
   const catchup = JSON.parse(fs.readFileSync(CATCHUP, 'utf8'));
   const clients = JSON.parse(fs.readFileSync(CLIENTS, 'utf8')).items;
-  if (payload.sales.length !== 29) throw new Error('Se esperaban 29 ventas, hay ' + payload.sales.length);
+  if (payload.sales.length !== 33) throw new Error('Se esperaban 33 ventas, hay ' + payload.sales.length);
   const grand = payload.sales.reduce((n, s) => n + s.total, 0);
-  if (grand !== 58535) throw new Error('El total de las 29 no es 58535: ' + grand);
+  if (grand !== 76605) throw new Error('El total de las 33 no es 76605: ' + grand);
 
   const byFolio = indexCatchup(catchup);
   const dayCount = {};
@@ -228,7 +231,7 @@ function main() {
 
   const excludedHit = payload.excluded.filter((row) => byFolio.has(String(row.folio)));
   console.log('Dry-run. No se escribió Mongo.');
-  console.log('Ventas en el lote: 29. Total $58,535.');
+  console.log('Ventas en el lote: 33. Total $76,605.');
   plan.forEach((row) => console.log(row.action.padEnd(8) + ' ' + row.folio + '  ' + row.detail));
   if (excludedHit.length) {
     console.log('Excluidas que sí están en el catch-up: ' + excludedHit.map((r) => r.folio).join(', '));
@@ -254,7 +257,7 @@ function main() {
   toAdd.forEach((sale) => catchup.items.push(sale));
   catchup.version = Number(catchup.version || 0) + 1;
   catchup.generatedAt = '2026-12-19';
-  catchup.note += ' | 2026-12-14 a 2026-12-19 SUCURSAL UNO Culiacán: se agregan folios nuevos del sistema viejo; 64641–64646 ya estaban y no se duplican. Fuera 64647, 64653, 64658, 64663 y 64670.';
+  catchup.note += ' | 2026-12-19 SUCURSAL UNO Culiacán faltantes 64675–64678 ($18,070): 64675 Mostr tarj perso Microconcreto Blanco $360; 64676 F Carvamat transf 80×Perla@175 $14000; 64677 Mostr efe Perla $210; 64678 F GMARBO tarj 20×Perla@175 $3500. 64641–64674 no se tocan. Inventario pendiente: 101 Perla + 1 Microconcreto Blanco.';
   fs.writeFileSync(CATCHUP, JSON.stringify(catchup, null, 2) + '\n');
   console.log('Catch-up local actualizado: +' + toAdd.length + ' notas. Versión ' + catchup.version + '. Mongo no se tocó.');
 }
