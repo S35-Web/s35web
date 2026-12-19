@@ -618,19 +618,33 @@ function buildRss(posts) {
     '</rss>\n';
 }
 
+function sitemapImage(loc, title) {
+  if (!loc) return '';
+  return '    <image:image>\n      <image:loc>' + xmlEscape(loc) + '</image:loc>\n' +
+    (title ? '      <image:title>' + xmlEscape(title) + '</image:title>\n' : '') +
+    '    </image:image>\n';
+}
+
 function buildBlogSitemap(posts) {
   const origin = SITE_ORIGIN.replace(/\/$/, '');
   const today = new Date().toISOString().slice(0, 10);
+  const ogImg = origin + '/laboratorio/img/og-laboratorio.jpg';
   let urls = '  <url>\n    <loc>' + origin + ARTICLE_PATH + '</loc>\n    <lastmod>' + today +
-    '</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n  </url>\n';
+    '</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n' +
+    sitemapImage(ogImg, 'Laboratorio S-35') +
+    '  </url>\n';
   (posts || []).forEach(function (p) {
     const last = p.updatedAt || p.publishedAt;
     const lastmod = last ? new Date(last).toISOString().slice(0, 10) : today;
+    const img = p.coverImage || ogImg;
     urls += '  <url>\n    <loc>' + origin + ARTICLE_PATH + '/' + xmlEscape(p.slug) + '</loc>\n    <lastmod>' +
-      lastmod + '</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n  </url>\n';
+      lastmod + '</lastmod>\n    <changefreq>weekly</changefreq>\n    <priority>0.7</priority>\n' +
+      sitemapImage(img, p.title) +
+      '  </url>\n';
   });
   return '<?xml version="1.0" encoding="UTF-8"?>\n' +
-    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '</urlset>\n';
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' +
+    urls + '</urlset>\n';
 }
 
 function formatDateEs(value) {

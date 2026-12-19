@@ -111,6 +111,8 @@ assert(rss.indexOf('es-mx') !== -1, 'rss lang');
 const sm = buildBlogSitemap([{ slug: 'nota', publishedAt: '2026-12-19T00:00:00.000Z' }]);
 assert(sm.indexOf('/laboratorio/articulos</loc>') !== -1, 'sitemap index');
 assert(sm.indexOf('/laboratorio/articulos/nota') !== -1, 'sitemap post');
+assert(sm.indexOf('/laboratorio/img/og-laboratorio.jpg') !== -1, 'sitemap imagen og');
+assert(sm.indexOf('xmlns:image') !== -1, 'sitemap image ns');
 
 const { renderHub, renderIndex, renderArticle } = require('../api/_lib/blog-html');
 const { relatedMaterialsForPost } = require('../api/_lib/blog-materials');
@@ -146,6 +148,14 @@ assert(idx.indexOf('og:locale') !== -1, 'index og locale');
 assert(idx.indexOf('twitter:card') !== -1, 'index twitter');
 assert(idx.indexOf('s35web.vercel.app') === -1, 'index sin vercel.app');
 assert(idx.indexOf('Artículos · Noticias y avances') !== -1, 'index etiqueta editorial');
+assert(idx.indexOf('/laboratorio/img/og-laboratorio.jpg') !== -1, 'index og editorial');
+assert(idx.indexOf('og:image:width') !== -1, 'index og width');
+assert(idx.indexOf('id="blogNewsletter"') !== -1, 'index newsletter id');
+assert(idx.indexOf('id="blogEmail"') !== -1, 'index newsletter email');
+assert(idx.indexOf('id="blogNewsStatus"') !== -1, 'index newsletter status');
+assert(idx.indexOf('id="blogNone"') !== -1, 'index none id');
+assert(idx.indexOf('pillar-articulos.webp') !== -1, 'index fallback imagen');
+assert(idx.indexOf('bl-index-nav') !== -1, 'index categorías laterales');
 
 const hub = renderHub([{
   slug: 'destacado',
@@ -159,6 +169,27 @@ assert(hub.indexOf('"@type":"CollectionPage"') !== -1, 'hub CollectionPage');
 assert(hub.indexOf('Compendio de materiales') !== -1, 'hub materiales');
 assert(hub.indexOf('/laboratorio/articulos') !== -1, 'hub enlace articulos');
 assert(hub.indexOf('s35web.vercel.app') === -1, 'hub sin vercel.app');
+assert(hub.indexOf('/laboratorio/img/hero-laboratorio.webp') !== -1, 'hub hero imagen');
+assert(hub.indexOf('fetchpriority="high"') !== -1, 'hub hero fetchpriority');
+assert(hub.indexOf('rel="preload" as="image"') !== -1, 'hub preload hero');
+assert(hub.indexOf('/laboratorio/img/og-laboratorio.jpg') !== -1, 'hub og editorial');
+assert(hub.indexOf('primaryImageOfPage') !== -1, 'hub json-ld image');
+assert(hub.indexOf('01 — Artículos') !== -1, 'hub 01 artículos');
+assert(hub.indexOf('02 — Compendio de materiales') !== -1, 'hub 02 materiales');
+assert(hub.indexOf('03 — Investigación y metodología') !== -1, 'hub 03 metodología');
+assert(hub.indexOf('pillar-materiales.webp') !== -1, 'hub pilar materiales');
+assert(hub.indexOf('pillar-metodologia.webp') !== -1, 'hub pilar metodología');
+assert(hub.indexOf('id="blogNewsletter"') !== -1, 'hub newsletter');
+assert((hub.match(/id="blogNewsletter"/g) || []).length === 1, 'hub un solo formulario');
+assert(hub.indexOf('wa.me/526671681538') !== -1, 'hub whatsapp');
+assert((hub.split('Artículos · Noticias y avances').length - 1) <= 1, 'hub no duplica kicker artículos');
+
+const emptyHub = renderHub([]);
+assert(emptyHub.indexOf('Próximamente: notas editoriales de Laboratorio') !== -1, 'hub vacío editorial');
+assert(emptyHub.indexOf('pillar-articulos.webp') !== -1, 'hub vacío imagen');
+assert((emptyHub.split('Artículos · Noticias y avances').length - 1) <= 1, 'hub vacío un kicker');
+assert(emptyHub.indexOf('id="blogNewsletter"') !== -1, 'hub vacío boletín fuera del pilar');
+assert(emptyHub.indexOf('id="boletin"') !== -1, 'hub franja boletín');
 eq(articleUrl('mi-nota'), 'https://www.s-35.com.mx/laboratorio/articulos/mi-nota', 'articleUrl');
 
 const relatedHtml = renderArticle({
@@ -175,6 +206,11 @@ assert(relatedHtml.indexOf('BlogPosting') !== -1, 'article BlogPosting');
 assert(relatedHtml.indexOf('Fichas de materiales relacionadas') !== -1, 'article fichas relacionadas');
 assert(relatedHtml.indexOf('/laboratorio/materials/cal') !== -1, 'article enlace ficha cal');
 assert(relatedHtml.indexOf('https://www.s-35.com.mx/laboratorio/articulos/cal-en-estucos') !== -1, 'article canonical');
+assert(relatedHtml.indexOf('pillar-articulos.webp') !== -1, 'article fallback portada');
+assert(relatedHtml.indexOf('wa.me/526671681538') !== -1, 'article whatsapp');
+assert(relatedHtml.indexOf('/laboratorio/img/og-laboratorio.jpg') !== -1, 'article og default');
+assert(relatedHtml.indexOf('class="bl-article-head"') !== -1, 'article encabezado');
+assert(relatedHtml.indexOf('id="blogNewsletter"') !== -1, 'article newsletter');
 assert(relatedMaterialsForPost({ title: 'Cal hidratada', tags: ['cal'], slug: 'cal-hidratada' }).some(function (m) {
   return m.slug === 'cal';
 }), 'match cal');
@@ -324,6 +360,11 @@ runWebhook('GET', {}, {}).then(function (res) {
   const sitemap = fs.readFileSync(path.join(__dirname, '..', 'public', 'sitemap.xml'), 'utf8');
   assert(sitemap.indexOf('https://www.s-35.com.mx/laboratorio</loc>') !== -1, 'sitemap hub');
   assert(sitemap.indexOf('/laboratorio/articulos') !== -1, 'sitemap articulos');
+
+  const imgDir = path.join(__dirname, '..', 'public', 'materialab', 'img');
+  ['hero-laboratorio.webp', 'pillar-articulos.webp', 'pillar-materiales.webp', 'pillar-metodologia.webp', 'og-laboratorio.jpg'].forEach(function (name) {
+    assert(fs.existsSync(path.join(imgDir, name)), 'imagen ' + name);
+  });
 
   console.log('OK blog unit tests');
 }).catch(function (err) {

@@ -6,9 +6,9 @@
 .ml-page {
   --ml-black: #000000;
   --ml-white: #ffffff;
-  --ml-gray: #767676;
+  --ml-gray: #606060;
   --ml-gray-line: #d4d4d4;
-  --ml-gray-soft: #e5e5e5;
+  --ml-gray-soft: #ebebeb;
   --ml-signal: #000000;
   --ml-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ml-sans: Helvetica, 'Helvetica Neue', Arial, sans-serif;
