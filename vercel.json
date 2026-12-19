@@ -9,13 +9,21 @@
   },
   "rewrites": [
     { "source": "/qr/:code", "destination": "/api/qr?code=:code" },
+    { "source": "/laboratorio/articulos/rss.xml", "destination": "/api/blog/rss" },
+    { "source": "/laboratorio/articulos/sitemap.xml", "destination": "/api/blog/sitemap" },
+    { "source": "/laboratorio/articulos", "destination": "/api/blog" },
+    { "source": "/laboratorio/articulos/:slug", "destination": "/api/blog/article?slug=:slug" },
+    { "source": "/laboratorio", "destination": "/api/blog/hub" },
     { "source": "/laboratorio/:path*", "destination": "/materialab/:path*" }
   ],
   "redirects": [
     { "source": "/pos", "destination": "/colaboradores", "permanent": false },
     { "source": "/pos/app", "destination": "/colaboradores/panel", "permanent": false },
-    { "source": "/laboratorio", "destination": "/laboratorio/materials", "permanent": true },
-    { "source": "/materialab", "destination": "/laboratorio/materials", "permanent": true },
+    { "source": "/blog/rss.xml", "destination": "/laboratorio/articulos/rss.xml", "permanent": true },
+    { "source": "/blog/sitemap.xml", "destination": "/laboratorio/articulos/sitemap.xml", "permanent": true },
+    { "source": "/blog", "destination": "/laboratorio/articulos", "permanent": true },
+    { "source": "/blog/:slug", "destination": "/laboratorio/articulos/:slug", "permanent": true },
+    { "source": "/materialab", "destination": "/laboratorio", "permanent": true },
     { "source": "/materialab/about", "destination": "/laboratorio/about", "permanent": true },
     { "source": "/materialab/methodology", "destination": "/laboratorio/methodology", "permanent": true },
     { "source": "/materialab/research", "destination": "/laboratorio/research", "permanent": true },

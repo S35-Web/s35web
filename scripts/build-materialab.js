@@ -156,14 +156,16 @@ function picture(id, opts) {
 
 function navLinks(current) {
   var items = [
-    ['/laboratorio/materials', 'ml.navMaterials', 'Materiales'],
-    ['/laboratorio/research', 'ml.navResearch', 'Investigación'],
-    ['/laboratorio/methodology', 'ml.navMethodology', 'Metodología'],
-    ['/laboratorio/about', 'ml.navAbout', 'Acerca de'],
+    ['/laboratorio', 'ml.navHome', 'Laboratorio', true],
+    ['/laboratorio/materials', 'ml.navMaterials', 'Materiales', false],
+    ['/laboratorio/articulos', 'ml.navArticles', 'Artículos', false],
+    ['/laboratorio/research', 'ml.navResearch', 'Investigación', false],
+    ['/laboratorio/methodology', 'ml.navMethodology', 'Metodología', false],
+    ['/laboratorio/about', 'ml.navAbout', 'Acerca de', false],
   ];
   return items.map(function (it) {
-    var cur = '';
-    if (current && current.indexOf(it[0]) === 0) cur = ' aria-current="page"';
+    var on = it[3] ? current === it[0] : (current === it[0] || (current && current.indexOf(it[0] + '/') === 0));
+    var cur = on ? ' aria-current="page"' : '';
     return '<a href="' + it[0] + '"' + cur + ' data-i18n="' + it[1] + '">' + it[2] + '</a>';
   }).join('');
 }
@@ -174,9 +176,9 @@ function s35Nav() {
     '    <div class="nav-logo"><a href="/"><img src="/Assets/Logotipo Principal.png" alt="S-35 Technology" class="logo-image"></a></div>\n' +
     '    <div class="nav-menu">\n' +
     '      <div class="nav-dropdown"><a href="/colaboradores" class="nav-link"><span data-i18n="nav.login">Iniciar sesión</span> <i class="fas fa-chevron-right"></i></a></div>\n' +
-    '      <a href="/#noticias" class="nav-link" data-i18n="nav.news">News</a>\n' +
+    '      <a href="/laboratorio/articulos" class="nav-link" data-i18n="nav.news">News</a>\n' +
     '      <a href="/productos" class="nav-link" data-i18n="nav.catalog">Catálogo</a>\n' +
-    '      <a href="/laboratorio/materials" class="nav-link" data-i18n="nav.materialab">Laboratorio</a>\n' +
+    '      <a href="/laboratorio" class="nav-link" data-i18n="nav.materialab">Laboratorio</a>\n' +
     '      <a href="/#contacto" class="nav-link contact-btn" data-i18n="nav.contact">Contact</a>\n' +
     '    </div>\n' +
     '    <div class="nav-toggle"><span></span><span></span><span></span></div>\n' +
@@ -191,7 +193,9 @@ function mlFooter() {
     '<div class="ml-grid">\n' +
     '<div class="ml-footer-brand"><strong>Laboratorio</strong><div>' + i18n('ml.footerDivision', 'DIVISIÓN DE INVESTIGACIÓN DE MATERIALES · S-35®') + '</div><div>' + config.hq.city + ', ' + config.hq.state + ', ' + config.hq.countryLong + '</div></div>\n' +
     '<nav class="ml-footer-nav">\n' +
+    '<a href="/laboratorio">Laboratorio</a>\n' +
     '<a href="/laboratorio/materials" data-i18n="ml.indexTitle">ÍNDICE DE MATERIALES</a>\n' +
+    '<a href="/laboratorio/articulos" data-i18n="ml.navArticles">Artículos</a>\n' +
     '<a href="/laboratorio/research" data-i18n="ml.researchTitle">ÍNDICE DE INVESTIGACIÓN</a>\n' +
     '<a href="/laboratorio/methodology" data-i18n="ml.methodology">METODOLOGÍA</a>\n' +
     '<a href="/laboratorio/about" data-i18n="ml.navAbout">Acerca de</a>\n' +
@@ -206,12 +210,56 @@ function mlFooter() {
     '</div></div></footer>';
 }
 
+function jsonLdScripts(data) {
+  var items = Array.isArray(data) ? data : data ? [data] : [];
+  return items.map(function (obj) {
+    return '<script type="application/ld+json">' + JSON.stringify(obj).replace(/</g, '\\u003c') + '</script>';
+  }).join('\n');
+}
+
+function orgLd() {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'Productos S-35',
+    url: config.siteOrigin,
+    logo: { '@type': 'ImageObject', url: config.siteOrigin + '/Assets/Logotipo_Principal.png' },
+  };
+}
+
+function breadcrumbLd(items) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: items.map(function (it, i) {
+      return {
+        '@type': 'ListItem',
+        position: i + 1,
+        name: it.name,
+        item: config.siteOrigin + it.path,
+      };
+    }),
+  };
+}
+
+function crumbsHtml(items) {
+  if (!items || !items.length) return '';
+  return '<nav class="ml-crumbs" aria-label="Miga de pan">' +
+    items.map(function (it, i) {
+      if (i === items.length - 1) return '<span aria-current="page">' + esc(it.name) + '</span>';
+      return '<a href="' + esc(it.path) + '">' + esc(it.name) + '</a>';
+    }).join(' <span aria-hidden="true">/</span> ') +
+    '</nav>';
+}
+
 function layout(opts, body) {
   var title = opts.title;
   var desc = opts.description;
   var canonical = config.siteOrigin + opts.path;
   var og = opts.og || config.siteOrigin + '/Assets/Logotipo_Principal.png';
-  var jsonLd = opts.jsonLd ? '<script type="application/ld+json">' + JSON.stringify(opts.jsonLd) + '</script>' : '';
+  var ogType = opts.ogType || 'website';
+  var jsonLd = jsonLdScripts(opts.jsonLd);
+  var crumbs = crumbsHtml(opts.crumbs);
   var bodyAttrs = 'class="ml-page" data-ml-page="' + esc(opts.page || '') + '"';
   if (opts.i18nPage) bodyAttrs += ' data-i18n-page="' + esc(opts.i18nPage) + '"';
   if (opts.titleEs) {
@@ -220,16 +268,22 @@ function layout(opts, body) {
   if (opts.descEs) {
     bodyAttrs += ' data-ml-desc-es="' + esc(opts.descEs) + '" data-ml-desc-en="' + esc(opts.descEn || opts.descEs) + '"';
   }
-  return '<!DOCTYPE html>\n<html lang="es">\n<head>\n' +
+  return '<!DOCTYPE html>\n<html lang="es-MX">\n<head>\n' +
     '<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n' +
     '<title>' + esc(title) + '</title>\n' +
     '<meta name="description" content="' + esc(desc) + '">\n' +
     '<link rel="canonical" href="' + esc(canonical) + '">\n' +
-    '<meta property="og:type" content="website">\n' +
+    '<meta property="og:type" content="' + esc(ogType) + '">\n' +
+    '<meta property="og:locale" content="es_MX">\n' +
+    '<meta property="og:site_name" content="Productos S-35">\n' +
     '<meta property="og:url" content="' + esc(canonical) + '">\n' +
     '<meta property="og:title" content="' + esc(title) + '">\n' +
     '<meta property="og:description" content="' + esc(desc) + '">\n' +
     '<meta property="og:image" content="' + esc(og) + '">\n' +
+    '<meta name="twitter:card" content="summary_large_image">\n' +
+    '<meta name="twitter:title" content="' + esc(title) + '">\n' +
+    '<meta name="twitter:description" content="' + esc(desc) + '">\n' +
+    '<meta name="twitter:image" content="' + esc(og) + '">\n' +
     '<meta name="theme-color" content="#000000">\n' +
     '<link rel="stylesheet" href="/styles.css">\n' +
     '<link rel="stylesheet" href="/laboratorio/materialab.css">\n' +
@@ -239,6 +293,7 @@ function layout(opts, body) {
     s35Nav() + '\n' +
     '<div class="ml-subnav"><div class="ml-subnav-inner"><nav class="ml-subnav-links">' + navLinks(opts.path) + '</nav>' +
     '<a class="ml-subnav-back" href="/" data-i18n="ml.back">← S-35</a></div></div>\n' +
+    crumbs + '\n' +
     body + '\n' +
     mlFooter() + '\n' +
     '<script src="/i18n.js"></script>\n<script src="/script.js"></script>\n<script src="/laboratorio/materialab.js"></script>\n' +
@@ -272,7 +327,7 @@ function materialRows() {
       '<td>' + esc(origin) + '</td>' +
       '<td class="ml-status">' + statusCell + '</td>';
     var rowClass = 'ml-row' + (clickable ? '' : ' ml-row-disabled');
-    var row = '<tr class="' + rowClass + '" data-status="' + m.status + '"' +
+    var row = '<tr class="' + rowClass + '" data-status="' + m.status + '" data-cat="' + esc(m.category) + '"' +
       (clickable ? '' : ' aria-disabled="true"') + '>' +
       (clickable
         ? '<td><a href="' + href + '">' + esc(m.code) + '</a></td>' +
@@ -477,13 +532,32 @@ function pageHome() {
     '<div class="ml-sheet-row" id="research"><div class="ml-rail"><div>6.0</div><div style="font-size:16px;font-weight:700;line-height:1.25;color:#000;margin-top:6px;text-transform:none;letter-spacing:-0.01em" data-i18n="ml.researchTitle">Índice de investigación</div></div>' +
     '<div><div class="ml-m-rule"></div>' + researchTable() + '</div></div>' +
     archiveClose();
+  var crumbs = [
+    { name: 'S-35', path: '/' },
+    { name: 'Laboratorio', path: '/laboratorio' },
+  ];
+  var desc = 'Laboratorio S-35: artículos, noticias y avances, y archivo abierto de caracterización de materias primas. Agregados, cargas y cementantes documentados con procedencia.';
   return layout({
-    title: 'Laboratorio — Investigación y desarrollo de materiales | S-35',
-    description: 'Archivo abierto de caracterización de materias primas de S-35. Agregados, cargas y cementantes documentados con procedencia.',
+    title: 'Laboratorio | Productos S-35',
+    description: desc,
     path: '/laboratorio',
     page: 'home',
     i18nPage: 'mlHome',
     og: featImg ? config.siteOrigin + MEDIA + '/' + featImg.id + '-og.webp' : undefined,
+    crumbs: crumbs,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Laboratorio | Productos S-35',
+        description: desc,
+        url: config.siteOrigin + '/laboratorio',
+        inLanguage: 'es-MX',
+        publisher: orgLd(),
+      },
+      breadcrumbLd(crumbs),
+      orgLd(),
+    ],
   }, body);
 }
 
@@ -501,20 +575,45 @@ function researchTable() {
 }
 
 function pageMaterialsIndex() {
+  var cats = ['AGG', 'MIN', 'BND', 'FIL', 'ADM', 'PIG'];
+  var filters = '<div class="ml-filters" data-filter-group="#ml-materials-table"><button type="button" data-cat="ALL" aria-pressed="true" data-i18n="ml.filterAll">TODOS</button>' +
+    cats.map(function (c) {
+      return '<button type="button" data-cat="' + c + '" aria-pressed="false">' + esc(CATEGORIES[c].es.toUpperCase()) + '</button>';
+    }).join('') + '</div>';
+  var crumbs = [
+    { name: 'S-35', path: '/' },
+    { name: 'Laboratorio', path: '/laboratorio' },
+    { name: 'Materiales', path: '/laboratorio/materials' },
+  ];
+  var desc = 'Índice de materias primas documentadas en Laboratorio S-35: agregados, minerales, cementantes, cargas, aditivos y pigmentos. Fichas de caracterización con datos MEAS, REF y OBS.';
   var body = '<div hidden class="ml-banner ml-banner--warn" data-not-found data-i18n="ml.notFound">CÓDIGO NO ENCONTRADO EN EL ARCHIVO — ESTA INVESTIGACIÓN PUEDE NO ESTAR PUBLICADA AÚN</div>' +
     archiveOpen('Laboratorio · Archivo abierto') +
     '<div class="ml-sheet-row ml-sheet-row--index"><div class="ml-rail"><strong>Índice de<br>materiales</strong><div style="margin-top:10px">Rev. 01 · 2026</div></div>' +
     '<div><h1 class="ml-file-title" data-i18n="ml.materialsH1">Materiales</h1>' +
     '<p class="ml-lede">' + pad2(stats.materialsDocumented) + ' ' + i18n('ml.materialsLede', 'MATERIALES DOCUMENTADOS. Laboratorio es una investigación abierta desarrollada por S-35®.') + '</p>' +
     '<div class="ml-m-rule"></div>' +
-    materialTableWrap('<table class="ml-table"><thead><tr><th scope="col" data-i18n="ml.thCode">CÓDIGO</th><th scope="col" data-i18n="ml.thName">NOMBRE</th><th scope="col" data-i18n="ml.thClass">CLASE</th><th scope="col" data-i18n="ml.thOrigin">ORIGEN</th><th scope="col" data-i18n="ml.thStatus">ESTADO</th></tr></thead><tbody>' +
+    filters +
+    materialTableWrap('<table class="ml-table" id="ml-materials-table"><thead><tr><th scope="col" data-i18n="ml.thCode">CÓDIGO</th><th scope="col" data-i18n="ml.thName">NOMBRE</th><th scope="col" data-i18n="ml.thClass">CLASE</th><th scope="col" data-i18n="ml.thOrigin">ORIGEN</th><th scope="col" data-i18n="ml.thStatus">ESTADO</th></tr></thead><tbody>' +
     materialRows() + '</tbody></table>') + '</div></div>' + archiveClose();
   return layout({
     title: 'Índice de materiales — Laboratorio | S-35',
-    description: 'Índice de materias primas documentadas e en estudio en Laboratorio, la división de investigación de materiales de S-35.',
+    description: desc,
     path: '/laboratorio/materials',
     page: 'materials',
     i18nPage: 'mlMaterials',
+    crumbs: crumbs,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Índice de materiales — Laboratorio | S-35',
+        description: desc,
+        url: config.siteOrigin + '/laboratorio/materials',
+        inLanguage: 'es-MX',
+        publisher: orgLd(),
+      },
+      breadcrumbLd(crumbs),
+    ],
   }, body);
 }
 
@@ -525,12 +624,31 @@ function pageResearch() {
     '<p class="ml-lede" data-i18n="ml.researchLede">Investigaciones publicadas. Los filtros solo muestran categorías con al menos un documento.</p>' +
     '<div class="ml-m-rule"></div>' +
     researchTable() + '</div></div>' + archiveClose();
+  var crumbs = [
+    { name: 'S-35', path: '/' },
+    { name: 'Laboratorio', path: '/laboratorio' },
+    { name: 'Investigación', path: '/laboratorio/research' },
+  ];
+  var desc = 'Índice de investigaciones de Laboratorio S-35 sobre agregados, minerales, cargas y cementantes. Archivo abierto de caracterización de materias primas.';
   return layout({
     title: 'Índice de investigación — Laboratorio | S-35',
-    description: 'Índice de investigaciones de Laboratorio sobre agregados, cargas y cementantes.',
+    description: desc,
     path: '/laboratorio/research',
     page: 'research',
     i18nPage: 'mlResearch',
+    crumbs: crumbs,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Índice de investigación — Laboratorio | S-35',
+        description: desc,
+        url: config.siteOrigin + '/laboratorio/research',
+        inLanguage: 'es-MX',
+        publisher: orgLd(),
+      },
+      breadcrumbLd(crumbs),
+    ],
   }, body);
 }
 
@@ -589,12 +707,31 @@ function pageAbout() {
     }).join('') +
     '</div></div></div>' +
     archiveClose();
+  var crumbs = [
+    { name: 'S-35', path: '/' },
+    { name: 'Laboratorio', path: '/laboratorio' },
+    { name: 'Acerca de', path: '/laboratorio/about' },
+  ];
+  var desc = 'Qué es Laboratorio S-35: archivo abierto de caracterización de materias primas. No está acreditado como laboratorio de ensayo ni es una especificación de producto.';
   return layout({
     title: 'Qué es Laboratorio — y qué no es | S-35',
-    description: 'Laboratorio es el archivo abierto de caracterización de materias primas de S-35. No está acreditado como laboratorio de ensayo ni es una especificación de producto S-35.',
+    description: desc,
     path: '/laboratorio/about',
     page: 'about',
     i18nPage: 'mlAbout',
+    crumbs: crumbs,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Qué es Laboratorio — y qué no es | S-35',
+        description: desc,
+        url: config.siteOrigin + '/laboratorio/about',
+        inLanguage: 'es-MX',
+        publisher: orgLd(),
+      },
+      breadcrumbLd(crumbs),
+    ],
   }, body);
 }
 
@@ -673,12 +810,31 @@ function pageMethodology() {
     '<div class="ml-sheet-row"><div class="ml-rail"><div class="ml-about-sec-n">7.0</div><div class="ml-about-sec-h" data-i18n="ml.methodSecTrust">Compromiso de transparencia</div></div>' +
     '<div class="ml-about-body"><div class="ml-prose"><p data-i18n="ml.methodTrustP">Cada ficha distingue con claridad entre un valor medido, una observación directa y una referencia normativa. Cuando un ensayo se realiza en laboratorio externo, se identifica como tal. Es la única manera de que los datos sirvan para decidir, y no solo para ilustrar.</p></div></div></div>' +
     archiveClose();
+  var crumbs = [
+    { name: 'S-35', path: '/' },
+    { name: 'Laboratorio', path: '/laboratorio' },
+    { name: 'Metodología', path: '/laboratorio/methodology' },
+  ];
+  var desc = 'Cómo Laboratorio S-35 caracteriza materias primas: origen, muestra, clasificación, medición y documentación, antes de cualquier formulación. Datos MEAS, REF y OBS.';
   return layout({
-    title: 'Cómo se estudian los materiales | S-35',
-    description: 'Cómo Laboratorio caracteriza materias primas: un proceso fijo de origen, muestra, clasificación, medición y documentación, antes de cualquier formulación.',
+    title: 'Cómo se estudian los materiales | Laboratorio S-35',
+    description: desc,
     path: '/laboratorio/methodology',
     page: 'methodology',
     i18nPage: 'mlMethodology',
+    crumbs: crumbs,
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        name: 'Cómo se estudian los materiales | Laboratorio S-35',
+        description: desc,
+        url: config.siteOrigin + '/laboratorio/methodology',
+        inLanguage: 'es-MX',
+        publisher: orgLd(),
+      },
+      breadcrumbLd(crumbs),
+    ],
   }, body);
 }
 
@@ -721,12 +877,18 @@ function pageMaterial(m) {
       headline: m.name.es + ' (' + m.name.en + ') — Caracterización | Laboratorio S-35',
       datePublished: m.publishedAt,
       dateModified: m.updatedAt,
-      inLanguage: 'es',
-      creator: { '@type': 'Organization', name: 'S-35' },
-      publisher: { '@type': 'Organization', name: 'S-35' },
+      inLanguage: 'es-MX',
+      creator: { '@type': 'Organization', name: 'Productos S-35' },
+      publisher: orgLd(),
       license: config.siteOrigin + '/terminos.html',
       url: config.siteOrigin + '/laboratorio/materials/' + m.slug,
     },
+    breadcrumbLd([
+      { name: 'S-35', path: '/' },
+      { name: 'Laboratorio', path: '/laboratorio' },
+      { name: 'Materiales', path: '/laboratorio/materials' },
+      { name: m.name.es, path: '/laboratorio/materials/' + m.slug },
+    ]),
   ];
   if (m.granulometry) {
     jsonLd.push({
@@ -752,12 +914,20 @@ function pageMaterial(m) {
     page: 'material',
     og: config.siteOrigin + MEDIA + '/' + img.id + '-og.webp',
     jsonLd: jsonLd,
+    crumbs: [
+      { name: 'S-35', path: '/' },
+      { name: 'Laboratorio', path: '/laboratorio' },
+      { name: 'Materiales', path: '/laboratorio/materials' },
+      { name: m.name.es, path: '/laboratorio/materials/' + m.slug },
+    ],
+    ogType: 'article',
   };
   var tech = loadTechFile(m);
+  var articlesRelated = relatedArticlesBlock(m);
   var body = '<div hidden class="ml-banner" data-packaging-banner>' + i18n('ml.packaging', 'ESCANEADO DESDE EL EMPAQUE') + ' · ' + esc(m.code) + ' · ' + i18n('ml.packagingWelcome', 'BIENVENIDO AL ARCHIVO') + '</div>';
   if (tech) {
     var sheetClass = 'ml-sheet' + (m.techMotion ? ' ml-sheet--motion' : '');
-    return layout(layoutOpts, body + '<article class="' + sheetClass + '">' + tech + '</article>');
+    return layout(layoutOpts, body + '<article class="' + sheetClass + '">' + tech + '</article>' + articlesRelated);
   }
   body += '<article class="ml-ft-doc">' +
     '<div class="ml-ft-mast"><span data-i18n="ml.ftBrand">LABORATORIO · S-35® · ARCHIVO DE CARACTERIZACIÓN</span>' +
@@ -854,8 +1024,17 @@ function pageMaterial(m) {
     '<p class="ml-disclaimer" data-i18n="ml.disclaimer">Los datos de caracterización de materias primas publicados en Laboratorio tienen fines informativos y de divulgación técnica. No constituyen especificación de producto, ficha técnica ni garantía de desempeño de ningún producto S-35.</p>',
     'ml-ft-aviso') +
     '<div class="ml-ft-end"><span>' + i18n('ml.ftDoc', 'DOCUMENTO TÉCNICO') + ' · ' + loc(esc(m.name.es.toUpperCase()), esc(m.name.en.toUpperCase())) + '</span>' +
-    '<span data-i18n="ml.ftOpen">ARCHIVO ABIERTO</span></div></article>';
+    '<span data-i18n="ml.ftOpen">ARCHIVO ABIERTO</span></div></article>' + articlesRelated;
   return layout(layoutOpts, body);
+}
+
+function relatedArticlesBlock(m) {
+  return '<section class="ml-related-articles" data-material-slug="' + esc(m.slug) + '">' +
+    '<p class="ml-kicker">Artículos · Noticias y avances</p>' +
+    '<h2>Artículos relacionados</h2>' +
+    '<p>Notas editoriales de Laboratorio, distintas de esta ficha de caracterización (MEAS, REF, OBS). ' +
+    '<a href="/laboratorio/articulos">Ver artículos de Laboratorio</a></p>' +
+    '<ul class="ml-related-articles-list" hidden></ul></section>';
 }
 
 function write(rel, html) {
@@ -865,12 +1044,7 @@ function write(rel, html) {
   console.log('wrote public/materialab/' + rel);
 }
 
-write('index.html', '<!DOCTYPE html>\n<html lang="es"><head><meta charset="UTF-8">' +
-  '<meta http-equiv="refresh" content="0;url=/laboratorio/materials">' +
-  '<link rel="canonical" href="' + config.siteOrigin + '/laboratorio/materials">' +
-  '<title>Laboratorio | S-35</title>' +
-  '<script>location.replace("/laboratorio/materials"+location.search+location.hash);</script>' +
-  '</head><body><p><a href="/laboratorio/materials">Materiales — Laboratorio</a></p></body></html>\n');
+write('index.html', pageHome());
 write('about.html', pageAbout());
 write('methodology.html', pageMethodology());
 write('research.html', pageResearch());
@@ -882,6 +1056,8 @@ archive.documentedMaterials().forEach(function (m) {
 var sitemapPath = path.join(ROOT, 'public', 'sitemap.xml');
 var sitemapOrigin = 'https://www.s-35.com.mx';
 var urls = [
+  [sitemapOrigin + '/laboratorio', '1.0'],
+  [sitemapOrigin + '/laboratorio/articulos', '0.9'],
   [sitemapOrigin + '/laboratorio/materials', '1.0'],
   [sitemapOrigin + '/laboratorio/research', '0.8'],
   [sitemapOrigin + '/laboratorio/methodology', '0.7'],

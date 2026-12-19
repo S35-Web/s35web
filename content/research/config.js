@@ -1,6 +1,6 @@
 /** Site-level constants for Laboratorio. Counters are never stored here. */
 module.exports = {
-  siteOrigin: 'https://s35web.vercel.app',
+  siteOrigin: 'https://www.s-35.com.mx',
   brand: 'Laboratorio',
   division: 'MATERIAL RESEARCH DIVISION',
   parent: 'S-35',
