@@ -12,6 +12,14 @@
         <priority>1.0</priority>
     </url>
     
+    <!-- Blog -->
+    <url>
+        <loc>https://www.s-35.com.mx/blog</loc>
+        <lastmod>2026-12-19</lastmod>
+        <changefreq>daily</changefreq>
+        <priority>0.8</priority>
+    </url>
+    
     <!-- Catálogo de productos -->
     <url>
         <loc>https://www.s-35.com.mx/productos</loc>

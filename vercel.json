@@ -9,7 +9,11 @@
   },
   "rewrites": [
     { "source": "/qr/:code", "destination": "/api/qr?code=:code" },
-    { "source": "/laboratorio/:path*", "destination": "/materialab/:path*" }
+    { "source": "/laboratorio/:path*", "destination": "/materialab/:path*" },
+    { "source": "/blog/rss.xml", "destination": "/api/blog/rss" },
+    { "source": "/blog/sitemap.xml", "destination": "/api/blog/sitemap" },
+    { "source": "/blog", "destination": "/api/blog" },
+    { "source": "/blog/:slug", "destination": "/api/blog/article?slug=:slug" }
   ],
   "redirects": [
     { "source": "/pos", "destination": "/colaboradores", "permanent": false },

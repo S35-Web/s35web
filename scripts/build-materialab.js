@@ -177,6 +177,7 @@ function s35Nav() {
     '      <a href="/#noticias" class="nav-link" data-i18n="nav.news">News</a>\n' +
     '      <a href="/productos" class="nav-link" data-i18n="nav.catalog">Catálogo</a>\n' +
     '      <a href="/laboratorio/materials" class="nav-link" data-i18n="nav.materialab">Laboratorio</a>\n' +
+    '      <a href="/blog" class="nav-link" data-i18n="nav.blog">Blog</a>\n' +
     '      <a href="/#contacto" class="nav-link contact-btn" data-i18n="nav.contact">Contact</a>\n' +
     '    </div>\n' +
     '    <div class="nav-toggle"><span></span><span></span><span></span></div>\n' +
