@@ -1,0 +1,40 @@
+{
+  "source": "sistema viejo Productos S-35",
+  "timezone": "America/Mazatlan",
+  "branch": "SUCURSAL UNO",
+  "city": "culiacan",
+  "expectedCount": 22,
+  "expectedTotal": 65015,
+  "excluded": [
+    { "folio": 64686, "reason": "cotización sucursal cotizacion: 800 Perla @131.74 para Ricbor Construcciones ($105,392); no aparece en el corte diario" },
+    { "folio": 64695, "reason": "sustituida por 64696 (12:37 pm); confirmado por Arturo" }
+  ],
+  "sales": [
+    { "folio": 64675, "issuedAt": "2026-12-19T09:55:00", "total": 360, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr tarjeta perso", "items": [{ "sku": "microconcreto-blanco-pulido", "qty": 1, "price": 360 }] },
+    { "folio": 64676, "issuedAt": "2026-12-19T10:21:00", "total": 14000, "customer": "CARVAMAT", "paymentMethod": "transferencia", "billing": "facturado", "observations": "precios de mayoreo", "items": [{ "sku": "waxtard-blanco-perla", "qty": 80, "price": 175 }] },
+    { "folio": 64677, "issuedAt": "2026-12-19T11:05:00", "total": 210, "customer": null, "paymentMethod": "efectivo", "billing": "sin_facturar", "items": [{ "sku": "waxtard-blanco-perla", "qty": 1, "price": 210 }] },
+    { "folio": 64678, "issuedAt": "2026-12-19T11:14:00", "total": 3500, "customer": "GMARBO", "paymentMethod": "tarjeta", "billing": "facturado", "observations": "precios de mayoreo", "items": [{ "sku": "waxtard-blanco-perla", "qty": 20, "price": 175 }] },
+    { "folio": 64679, "issuedAt": "2026-12-19T12:15:00", "total": 210, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr tarjeta perso", "items": [{ "sku": "waxtard-blanco-perla", "qty": 1, "price": 210 }] },
+
+    { "folio": 64680, "issuedAt": "2026-12-21T09:28:00", "total": 420, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr traj peros", "items": [{ "sku": "waxtard-blanco-perla", "qty": 2, "price": 210 }] },
+    { "folio": 64681, "issuedAt": "2026-12-21T10:24:00", "total": 335, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr tarj perso", "items": [{ "sku": "waxtard-extra-anclaje", "qty": 1, "price": 335 }] },
+    { "folio": 64682, "issuedAt": "2026-12-21T10:49:00", "total": 420, "customer": "Industrias y Talleres Dalpersa", "paymentMethod": "efectivo", "billing": "facturado", "observations": "Mostr fac efe industrias y talleres dalpersa", "items": [{ "sku": "waxtard-blanco-perla", "qty": 2, "price": 210 }] },
+    { "folio": 64683, "issuedAt": "2026-12-21T11:02:00", "total": 2100, "customer": null, "paymentMethod": "transferencia", "billing": "sin_facturar", "observations": "Mostr transf perso", "items": [{ "sku": "waxtard-blanco-perla", "qty": 10, "price": 210 }] },
+    { "folio": 64684, "issuedAt": "2026-12-21T12:46:00", "total": 360, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr tarj perso", "items": [{ "sku": "microconcreto-blanco-pulido", "qty": 1, "price": 360 }] },
+
+    { "folio": 64685, "issuedAt": "2026-12-22T11:11:00", "total": 14000, "customer": "Supermercado La Competidora", "paymentMethod": "transferencia", "billing": "facturado", "observations": "precios de mayoreo; Mostr fac transf supermercado la competidora", "items": [{ "sku": "waxtard-blanco-perla", "qty": 80, "price": 175 }] },
+    { "folio": 64687, "issuedAt": "2026-12-22T13:02:00", "total": 755, "customer": null, "paymentMethod": "efectivo", "billing": "sin_facturar", "observations": "Motr efe", "items": [{ "sku": "waxtard-extra-anclaje", "qty": 1, "price": 335 }, { "sku": "waxtard-blanco-perla", "qty": 2, "price": 210 }] },
+    { "folio": 64688, "issuedAt": "2026-12-22T15:20:00", "total": 670, "customer": null, "paymentMethod": "efectivo", "billing": "sin_facturar", "observations": "Mostr efe", "items": [{ "sku": "waxtard-extra-anclaje", "qty": 2, "price": 335 }] },
+
+    { "folio": 64689, "issuedAt": "2026-12-23T08:58:00", "total": 1005, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr tarj perso", "items": [{ "sku": "waxtard-extra-anclaje", "qty": 3, "price": 335 }] },
+    { "folio": 64690, "issuedAt": "2026-12-23T09:08:00", "total": 210, "customer": null, "paymentMethod": "efectivo", "billing": "sin_facturar", "observations": "Mostr efe", "items": [{ "sku": "waxtard-blanco-perla", "qty": 1, "price": 210 }] },
+    { "folio": 64691, "issuedAt": "2026-12-23T09:55:00", "total": 670, "customer": null, "paymentMethod": "efectivo", "billing": "sin_facturar", "observations": "Mostr efe", "items": [{ "sku": "waxtard-extra-anclaje", "qty": 2, "price": 335 }] },
+    { "folio": 64692, "issuedAt": "2026-12-23T10:14:00", "total": 2725, "customer": "Grupo Vega", "paymentMethod": "transferencia", "billing": "facturado", "observations": "Grupo vega fac trnsf", "items": [{ "sku": "cemento-plastico-concreto", "qty": 5, "price": 545 }] },
+    { "folio": 64693, "issuedAt": "2026-12-23T10:21:00", "total": 420, "customer": null, "paymentMethod": "efectivo", "billing": "sin_facturar", "observations": "Mostr efe", "items": [{ "sku": "waxtard-blanco-perla", "qty": 2, "price": 210 }] },
+    { "folio": 64694, "issuedAt": "2026-12-23T10:26:00", "total": 17500, "customer": "Karely Madrid / Materiales Madrid", "paymentMethod": "transferencia", "billing": "facturado", "observations": "precios de mayoreo; Mostr fac transf karely madrid materiales madrid", "items": [{ "sku": "waxtard-blanco-perla", "qty": 100, "price": 175 }] },
+    { "folio": 64696, "issuedAt": "2026-12-23T12:37:00", "total": 1050, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr tarj personasustituye la anterior nota; sustituye 64695", "items": [{ "sku": "waxtard-blanco-perla", "qty": 5, "price": 210 }] },
+
+    { "folio": 64697, "issuedAt": "2026-12-24T08:19:00", "total": 670, "customer": null, "paymentMethod": "tarjeta", "billing": "sin_facturar", "observations": "Mostr tarj perso", "items": [{ "sku": "waxtard-extra-anclaje", "qty": 2, "price": 335 }] },
+    { "folio": 64698, "issuedAt": "2026-12-24T10:58:00", "total": 3425, "customer": "Jesús Ramón Tamayo Robledo", "paymentMethod": "tarjeta", "billing": "facturado", "observations": "Mostr fac tarjeta jesus ramon tamayo robledo; no está en el catálogo", "items": [{ "sku": "waxtard-extra-anclaje", "qty": 7, "price": 335 }, { "sku": "microconcreto-blanco-pulido", "qty": 3, "price": 360 }] }
+  ]
+}
