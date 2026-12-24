@@ -5175,6 +5175,7 @@
             items: row.items,
             total: Number(row.total) || 0,
             user: row.user || 'import-historico',
+            observations: row.observations || (row.meta && row.meta.observations) || '',
             meta: row.meta || { source: 'old-panel' }
         };
         if (Array.isArray(row.payments) && row.payments.length) {
@@ -5252,6 +5253,71 @@
         if (meta.branch !== 'SUCURSAL UNO') return false;
         return normalizeCityId(sale.city || meta.city || '') === 'culiacan';
     }
+    /**
+     * Entregas catch-up que deben pasar a ticket vivo (p. ej. Ricbor
+     * Culiacán / Los Mochis) aunque no sean sucursal Uno.
+     */
+    function isCatchupPromoteLive(sale) {
+        if (!sale || !afterTesoreriaOpening(sale.createdAt)) return false;
+        const meta = sale.meta || {};
+        if (meta.promoteLive === true) return true;
+        return isPostOpeningBranchReceipt(sale) || isPostOpeningBranchPrecompra(sale);
+    }
+    function catchupFolioKey(sale) {
+        const f = sale && sale.folio != null ? String(sale.folio).trim() : '';
+        return f ? f.toUpperCase() : '';
+    }
+    /**
+     * Liquida o completa una nota viva ya existente (mismo folio o id)
+     * sin tocar partidas ni inventario. Solo aplica pago si la nota
+     * sigue por cobrar; factura/referencia se rellenan si faltan.
+     */
+    function applyCatchupSettlementPatch(existing, src) {
+        if (!existing || !src) return false;
+        let changed = false;
+        const srcMeta = src.meta || {};
+        if (!existing.meta || typeof existing.meta !== 'object') existing.meta = {};
+        const srcPay = src.paymentMethod || '';
+        if (srcPay && srcPay !== 'por_cobrar' && isPendingCollection(existing)) {
+            existing.paymentMethod = srcPay;
+            if (Array.isArray(src.payments) && src.payments.length) {
+                existing.payments = src.payments.map(function (p) {
+                    return {
+                        method: isValidPayMethod(p && p.method) ? p.method : srcPay,
+                        amount: roundMoney(p && p.amount)
+                    };
+                }).filter(function (p) { return p.amount > 0; });
+            } else {
+                existing.payments = [{ method: srcPay, amount: roundMoney(existing.total) }];
+            }
+            changed = true;
+        }
+        if (src.billing && (existing.billing || '') !== src.billing) {
+            existing.billing = src.billing;
+            changed = true;
+        }
+        ['invoiceFolio', 'collectedAt', 'collectedPay', 'paidAt', 'reference', 'requisition', 'obra'].forEach(function (k) {
+            if (srcMeta[k] == null || srcMeta[k] === '') return;
+            if (existing.meta[k] == null || existing.meta[k] === '') {
+                existing.meta[k] = srcMeta[k];
+                changed = true;
+            }
+        });
+        if (srcPay && srcPay !== 'por_cobrar' && srcMeta.collectedAt && !existing.meta.collectedPay) {
+            existing.meta.collectedPay = srcMeta.collectedPay || srcPay;
+            changed = true;
+        }
+        const extra = String(src.observations || srcMeta.observations || '').trim();
+        if (extra) {
+            const cur = String(existing.observations || existing.meta.observations || '');
+            if (cur.indexOf(extra) < 0) {
+                existing.observations = cur ? (cur + ' · ' + extra) : extra;
+                existing.meta.observations = existing.observations;
+                changed = true;
+            }
+        }
+        return changed;
+    }
     function catchupNoteSkipsInventory(sale) {
         const meta = (sale && sale.meta) || {};
         return meta.kind === 'precompra' || meta.skipInventory === true;
@@ -5315,30 +5381,38 @@
     function promotePostOpeningCatchupReceipts() {
         const liveById = {};
         const liveByReceipt = {};
+        const liveByFolio = {};
         sales.forEach(function (s) {
             if (!s || !s.id) return;
             liveById[s.id] = s;
             const rid = s.meta && s.meta.receiptId;
             if (rid != null && rid !== '') liveByReceipt[String(rid)] = s;
+            const folioKey = catchupFolioKey(s);
+            if (folioKey && !liveByFolio[folioKey]) liveByFolio[folioKey] = s;
         });
         const keep = [];
         let added = 0;
         let deducted = 0;
         let dirty = false;
         historicalSales.forEach(function (s) {
-            if (!isPostOpeningBranchReceipt(s) && !isPostOpeningBranchPrecompra(s)) {
+            if (!isCatchupPromoteLive(s)) {
                 keep.push(s);
                 return;
             }
             const rid = s.meta && s.meta.receiptId != null ? String(s.meta.receiptId) : '';
-            const existing = liveById[s.id] || (rid && liveByReceipt[rid]) || null;
+            const folioKey = catchupFolioKey(s);
+            const existing = liveById[s.id] || (rid && liveByReceipt[rid]) || (folioKey && liveByFolio[folioKey]) || null;
             if (existing) {
                 const srcPending = !!(s.meta && s.meta.invoicePending);
                 const livePending = !!(existing.meta && existing.meta.invoicePending);
+                let patched = applyCatchupSettlementPatch(existing, s);
                 if (srcPending !== livePending || (existing.billing || '') !== (s.billing || '')) {
                     existing.billing = s.billing || existing.billing;
                     existing.meta = Object.assign({}, existing.meta || {}, { invoicePending: srcPending });
                     if (!srcPending) delete existing.meta.invoicePending;
+                    patched = true;
+                }
+                if (patched) {
                     touchSaleRecord(existing);
                     // Persistir false explícito para que el patch pise un invoicePending viejo en sync.
                     const payload = saleEditPayload(existing);
@@ -5382,6 +5456,7 @@
             sales.unshift(live);
             liveById[live.id] = live;
             if (rid) liveByReceipt[rid] = live;
+            if (folioKey && !liveByFolio[folioKey]) liveByFolio[folioKey] = live;
             added += 1;
             dirty = true;
             if (skipInventory) {

@@ -11,6 +11,7 @@
     "validate:research": "node scripts/validate-research.js",
     "validate:product-sync": "node scripts/validate-product-sync.js",
     "test:blog": "node scripts/test-blog.js",
+    "test:ricbor": "node scripts/test-ricbor-dic-2026.js",
     "start": "echo 'Static site'",
     "dev": "echo 'Static site'"
   },
