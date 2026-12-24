@@ -431,6 +431,48 @@
         if (!line) return 0;
         return Math.max(0, (Number(line.prepaidQty) || 0) - (Number(line.deliveredQty) || 0));
     }
+    function precompraLineExcess(line) {
+        if (!line) return 0;
+        return Math.max(0, (Number(line.deliveredQty) || 0) - (Number(line.prepaidQty) || 0));
+    }
+    function refreshSaleTotalsFromItems(sale) {
+        if (!sale || !Array.isArray(sale.items)) return;
+        sale.items.forEach(function (it) {
+            const qty = Number(it.qty) || 0;
+            const price = Number(it.price) || 0;
+            it.lineTotal = roundMoney(qty * price);
+        });
+        sale.total = roundMoney(sale.items.reduce(function (n, it) {
+            return n + (Number(it.lineTotal) || 0);
+        }, 0));
+    }
+    /**
+     * Empata la línea de fulfillment con sale.items. Si hay dos líneas del
+     * mismo SKU (p. ej. pago + regalo), usa el índice: no la primera.
+     */
+    function precompraItemIndexForLine(sale, lineIdx) {
+        const ff = sale && sale.meta && sale.meta.fulfillment;
+        const line = ff && ff.lines ? ff.lines[lineIdx] : null;
+        if (!line || !sale.items) return -1;
+        const claimed = {};
+        for (let i = 0; i < lineIdx; i++) {
+            const ln = ff.lines[i];
+            const product = ln && ln.product;
+            if (!product) continue;
+            for (let j = 0; j < sale.items.length; j++) {
+                if (claimed[j]) continue;
+                if (sale.items[j] && sale.items[j].product === product) {
+                    claimed[j] = true;
+                    break;
+                }
+            }
+        }
+        for (let j = 0; j < sale.items.length; j++) {
+            if (claimed[j]) continue;
+            if (sale.items[j] && sale.items[j].product === line.product) return j;
+        }
+        return -1;
+    }
 
     function ensurePrecompraFulfillment(sale) {
         if (!isPrecompraSale(sale)) return null;
@@ -464,6 +506,14 @@
         }, 0);
     }
 
+    function precompraExcessUnits(sale) {
+        const ff = ensurePrecompraFulfillment(sale);
+        if (!ff) return 0;
+        return ff.lines.reduce(function (n, line) {
+            return n + precompraLineExcess(line);
+        }, 0);
+    }
+
     function precompraOpenAmount(sale) {
         if (!isPrecompraSale(sale)) return 0;
         const ff = ensurePrecompraFulfillment(sale);
@@ -481,7 +531,8 @@
     }
 
     function isOpenPrecompra(sale) {
-        return isPrecompraSale(sale) && precompraPendingUnits(sale) > 0;
+        return isPrecompraSale(sale) &&
+            (precompraPendingUnits(sale) > 0 || precompraExcessUnits(sale) > 0);
     }
 
     function precompraHasDeliveries(sale) {
@@ -12345,14 +12396,30 @@
         const pending = precompraPendingUnits(sale);
         const d = new Date(sale.createdAt);
         const dateStr = isNaN(d) ? '' : d.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
-        const linesHtml = ff.lines.map(function (line) {
+        const linesHtml = ff.lines.map(function (line, lineIdx) {
             const rem = precompraLineRemaining(line);
-            return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:4px 0">' +
+            const extra = precompraLineExcess(line);
+            const actions = [];
+            if (extra > 0) {
+                actions.push('<button type="button" class="btn" data-precompra-fix-excess="' +
+                    esc(sale.id) + '" data-precompra-line="' + esc(String(lineIdx)) +
+                    '" title="Devuelve el excedente al inventario PT">Corregir +' +
+                    esc(String(extra)) + '</button>');
+            }
+            if (rem > 0) {
+                actions.push('<button type="button" class="btn" data-precompra-drop-pending="' +
+                    esc(sale.id) + '" data-precompra-line="' + esc(String(lineIdx)) +
+                    '" title="Quita el saldo pendiente sin descontar inventario">Quitar pendiente</button>');
+            }
+            const state = extra > 0
+                ? (' · <strong>excedente ' + esc(String(extra)) + '</strong>')
+                : (rem > 0 ? (' · <strong>' + esc(String(rem)) + ' pend.</strong>') : ' · surtido');
+            return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:13px;padding:4px 0;flex-wrap:wrap">' +
                 '<span>' + esc(line.name || line.product) + '</span>' +
                 '<span class="muted">' + esc(String(line.deliveredQty || 0)) + ' / ' +
-                esc(String(line.prepaidQty || 0)) +
-                (rem > 0 ? (' · <strong>' + esc(String(rem)) + ' pend.</strong>') : ' · surtido') +
-                '</span></div>';
+                esc(String(line.prepaidQty || 0)) + state + '</span>' +
+                (actions.length ? ('<span class="row-actions">' + actions.join('') + '</span>') : '') +
+                '</div>';
         }).join('');
         const fulfillments = sale.meta.fulfillments || [];
         const histHtml = fulfillments.length
@@ -12370,12 +12437,14 @@
         const surtirForm = pending > 0
             ? ('<div class="precompra-surtir-panel" data-surtir-sale="' + esc(sale.id) + '" hidden>' +
                 '<div class="precompra-surtir-rows">' +
-                ff.lines.filter(function (line) { return precompraLineRemaining(line) > 0; }).map(function (line) {
+                ff.lines.map(function (line, lineIdx) {
                     const rem = precompraLineRemaining(line);
+                    if (!(rem > 0)) return '';
                     return '<div class="precompra-surtir-row">' +
                         '<label>' + esc(line.name || line.product) +
                         '<span class="muted">Máx. ' + esc(String(rem)) + '</span></label>' +
                         '<input type="number" min="0" max="' + esc(String(rem)) + '" step="1" ' +
+                        'data-surtir-line="' + esc(String(lineIdx)) + '" ' +
                         'data-surtir-product="' + esc(line.product) + '" data-surtir-max="' + esc(String(rem)) + '" ' +
                         'value="' + esc(String(rem)) + '" inputmode="numeric">' +
                         '</div>';
@@ -12394,7 +12463,9 @@
             ' · ' + money(sale.total) + '</div></div>' +
             (pending > 0
                 ? '<button type="button" class="btn primary" data-surtir-open="' + esc(sale.id) + '">Surtir</button>'
-                : '<span class="badge b-success">Cerrada</span>') +
+                : (precompraExcessUnits(sale) > 0
+                    ? '<span class="badge">Excedente</span>'
+                    : '<span class="badge b-success">Cerrada</span>')) +
             '</div>' +
             '<div class="muted" style="font-size:12px;margin-bottom:4px">' +
             esc(formatUnits(pending)) + ' pendientes</div>' +
@@ -12448,10 +12519,13 @@
         ensurePrecompraFulfillment(sale);
         const panel = document.querySelector('.precompra-surtir-panel[data-surtir-sale="' + saleId + '"]');
         if (!panel) return;
-        const inputs = panel.querySelectorAll('input[data-surtir-product]');
+        const inputs = panel.querySelectorAll('input[data-surtir-line], input[data-surtir-product]');
         const deliveries = [];
         let invalid = false;
+        const ff = sale.meta.fulfillment;
         inputs.forEach(function (inp) {
+            const lineIdxRaw = inp.getAttribute('data-surtir-line');
+            const lineIdx = lineIdxRaw != null && lineIdxRaw !== '' ? Number(lineIdxRaw) : -1;
             const product = inp.getAttribute('data-surtir-product');
             const max = Number(inp.getAttribute('data-surtir-max')) || 0;
             const qty = Math.floor(Number(inp.value) || 0);
@@ -12459,7 +12533,24 @@
                 invalid = true;
                 return;
             }
-            if (qty > 0) deliveries.push({ product: product, qty: qty });
+            if (!(qty > 0)) return;
+            let line = (lineIdx >= 0 && ff.lines[lineIdx]) ? ff.lines[lineIdx] : null;
+            if (!line) {
+                for (let i = 0; i < ff.lines.length; i++) {
+                    if (ff.lines[i] && ff.lines[i].product === product && precompraLineRemaining(ff.lines[i]) > 0) {
+                        line = ff.lines[i];
+                        deliveries.push({ lineIdx: i, product: product, qty: qty });
+                        return;
+                    }
+                }
+                invalid = true;
+                return;
+            }
+            if (product && line.product && line.product !== product) {
+                invalid = true;
+                return;
+            }
+            deliveries.push({ lineIdx: lineIdx, product: line.product, qty: qty });
         });
         if (invalid) {
             toast('Cantidad inválida: no puede superar el saldo');
@@ -12469,10 +12560,9 @@
             toast('Indica al menos una unidad a surtir');
             return;
         }
-        const ff = sale.meta.fulfillment;
         const invItems = [];
         deliveries.forEach(function (d) {
-            const line = ff.lines.filter(function (l) { return l.product === d.product; })[0];
+            const line = ff.lines[d.lineIdx];
             if (!line) {
                 invalid = true;
                 return;
@@ -12482,7 +12572,8 @@
                 invalid = true;
                 return;
             }
-            const saleItem = (sale.items || []).filter(function (it) { return it.product === d.product; })[0];
+            const itemIdx = precompraItemIndexForLine(sale, d.lineIdx);
+            const saleItem = itemIdx >= 0 ? sale.items[itemIdx] : null;
             invItems.push({
                 product: d.product,
                 name: (saleItem && saleItem.name) || line.name || d.product,
@@ -12496,6 +12587,19 @@
             return;
         }
         function applySurtir(stockCityId) {
+            const short = [];
+            invItems.forEach(function (it) {
+                const have = finishedQty(it.product, stockCityId);
+                const need = Number(it.qty) || 0;
+                if (need > have) {
+                    short.push((it.name || it.product) + ': hay ' + have + ', pide ' + need);
+                }
+            });
+            if (short.length) {
+                toast('No hay inventario suficiente de PT. ' + short.join(' · ') +
+                    '. Quita el pendiente o produce antes de surtir.');
+                return;
+            }
             setSaleStockCity(sale, stockCityId);
             applySaleInventoryChange([], invItems, stockCityId, {
                 reason: 'precompra',
@@ -12503,7 +12607,7 @@
                 note: 'Surtido precompra ' + (sale.folio || sale.id)
             });
             deliveries.forEach(function (d) {
-                const line = ff.lines.filter(function (l) { return l.product === d.product; })[0];
+                const line = ff.lines[d.lineIdx];
                 if (line) line.deliveredQty = (Number(line.deliveredQty) || 0) + d.qty;
             });
             const user = currentUserSnapshot();
@@ -12561,6 +12665,111 @@
             return;
         }
         applySurtir(saleStockCity(sale));
+    }
+
+    function persistPrecompraChange(sale, toastMsg) {
+        ensurePrecompraFulfillment(sale);
+        if (!persistSaleRecord(sale)) {
+            toast('No se pudo guardar la precompra');
+            return false;
+        }
+        confirmSaleEditInCloud(sale);
+        toast(toastMsg);
+        renderPrecompras();
+        renderHistory();
+        refreshSalesDependentViews();
+        updatePosPrecompraBanner();
+        if (clientDashId) renderClientDashboard(clientDashId);
+        if (window.S35PanelAPI && window.S35PanelAPI.refreshStockViews) {
+            window.S35PanelAPI.refreshStockViews();
+        }
+        if (precomprasActiveKey) {
+            const still = groupOpenPrecomprasByClient().some(function (g) { return g.key === precomprasActiveKey; });
+            if (still) openPrecomprasDetail(precomprasActiveKey, sale.id);
+            else closePrecomprasDetail();
+        }
+        return true;
+    }
+
+    /** Quita el saldo pendiente de una línea (0/97) sin tocar lo ya surtido ni el PT. */
+    function dropPrecompraPendingLine(saleId, lineIdx) {
+        const sale = saleById(saleId);
+        if (!sale || !isPrecompraSale(sale)) {
+            toast('Precompra no encontrada');
+            return;
+        }
+        ensurePrecompraFulfillment(sale);
+        const idx = Number(lineIdx);
+        const line = sale.meta.fulfillment.lines[idx];
+        if (!line) {
+            toast('Línea no encontrada');
+            return;
+        }
+        const rem = precompraLineRemaining(line);
+        if (!(rem > 0)) {
+            toast('Esa línea no tiene pendiente');
+            return;
+        }
+        const delivered = Number(line.deliveredQty) || 0;
+        const itemIdx = precompraItemIndexForLine(sale, idx);
+        if (delivered <= 0 && sale.items.length <= 1) {
+            toast('La precompra no puede quedar sin líneas');
+            return;
+        }
+        if (!confirm('¿Quitar ' + formatUnits(rem) + ' pendientes de ' + (line.name || line.product) +
+            ' en ' + saleReceiptLabel(sale) + '?\nNo se descuenta inventario.')) return;
+        if (delivered <= 0) {
+            sale.meta.fulfillment.lines.splice(idx, 1);
+            if (itemIdx >= 0) sale.items.splice(itemIdx, 1);
+        } else {
+            line.prepaidQty = delivered;
+            if (itemIdx >= 0) {
+                sale.items[itemIdx].qty = delivered;
+                sale.items[itemIdx].lineTotal = roundMoney(delivered * (Number(sale.items[itemIdx].price) || 0));
+            }
+        }
+        refreshSaleTotalsFromItems(sale);
+        persistPrecompraChange(sale, 'Pendiente quitado · ' + formatUnits(rem) + ' · ' + saleReceiptLabel(sale));
+    }
+
+    /** Devuelve al PT el excedente (p. ej. 1097/1000) que se cargó a la línea equivocada. */
+    function correctPrecompraExcessLine(saleId, lineIdx) {
+        const sale = saleById(saleId);
+        if (!sale || !isPrecompraSale(sale)) {
+            toast('Precompra no encontrada');
+            return;
+        }
+        ensurePrecompraFulfillment(sale);
+        const idx = Number(lineIdx);
+        const line = sale.meta.fulfillment.lines[idx];
+        if (!line) {
+            toast('Línea no encontrada');
+            return;
+        }
+        const extra = precompraLineExcess(line);
+        if (!(extra > 0)) {
+            toast('Esa línea no tiene excedente');
+            return;
+        }
+        const stockCityId = saleStockCity(sale);
+        if (!confirm('¿Devolver ' + formatUnits(extra) + ' de ' + (line.name || line.product) +
+            ' a inventario (' + cityLabel(stockCityId) + ')?\n' +
+            'La línea queda ' + (Number(line.prepaidQty) || 0) + '/' + (Number(line.prepaidQty) || 0) + '.')) return;
+        const itemIdx = precompraItemIndexForLine(sale, idx);
+        const saleItem = itemIdx >= 0 ? sale.items[itemIdx] : null;
+        applySaleInventoryChange([{
+            product: line.product,
+            name: (saleItem && saleItem.name) || line.name || line.product,
+            qty: extra,
+            price: saleItem ? saleItem.price : 0,
+            unit: saleItem ? saleItem.unit : ''
+        }], [], stockCityId, {
+            reason: 'precompra',
+            ref: { type: 'sale', id: sale.id, folio: sale.folio || '' },
+            note: 'Corrección excedente ' + (sale.folio || sale.id)
+        });
+        line.deliveredQty = Number(line.prepaidQty) || 0;
+        persistPrecompraChange(sale, 'Excedente devuelto · ' + formatUnits(extra) + ' · ' + saleReceiptLabel(sale));
     }
 
     function renderPrecompras() {
@@ -12657,6 +12866,22 @@
                 const confirmBtn = e.target.closest('[data-surtir-confirm]');
                 if (confirmBtn) {
                     confirmSurtirPrecompra(confirmBtn.getAttribute('data-surtir-confirm'));
+                    return;
+                }
+                const dropBtn = e.target.closest('[data-precompra-drop-pending]');
+                if (dropBtn) {
+                    dropPrecompraPendingLine(
+                        dropBtn.getAttribute('data-precompra-drop-pending'),
+                        dropBtn.getAttribute('data-precompra-line')
+                    );
+                    return;
+                }
+                const fixBtn = e.target.closest('[data-precompra-fix-excess]');
+                if (fixBtn) {
+                    correctPrecompraExcessLine(
+                        fixBtn.getAttribute('data-precompra-fix-excess'),
+                        fixBtn.getAttribute('data-precompra-line')
+                    );
                 }
             });
         }
